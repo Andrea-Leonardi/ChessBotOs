@@ -32,5 +32,16 @@
 	(pad "6" thru_hole circle (at 18.45 10.67) (size 1.9 1.9) (drill 1.0) (layers "*.Cu" "*.Mask") (uuid "a1000001-0000-4000-8000-000000000016"))
 	(pad "7" thru_hole circle (at 18.45 2.54) (size 1.9 1.9) (drill 1.0) (layers "*.Cu" "*.Mask") (uuid "a1000001-0000-4000-8000-000000000017"))
 	(pad "8" thru_hole circle (at 18.45 0.00) (size 1.9 1.9) (drill 1.0) (layers "*.Cu" "*.Mask") (uuid "a1000001-0000-4000-8000-000000000018"))
+	(model "${KIPRJMOD}/ChessBot_3DModels/MP1584EN_StepDown.wrl"
+		(offset
+			(xyz 0 0 0)
+		)
+		(scale
+			(xyz 1 1 1)
+		)
+		(rotate
+			(xyz 0 0 0)
+		)
+	)
 	(embedded_fonts no)
 )

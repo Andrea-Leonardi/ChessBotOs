@@ -69,7 +69,13 @@
           "thermal_relief_spoke_width": 0.5
         }
       },
-      "diff_pair_dimensions": [],
+      "diff_pair_dimensions": [
+        {
+          "gap": 0.0,
+          "via_gap": 0.0,
+          "width": 0.0
+        }
+      ],
       "drc_exclusions": [],
       "meta": {
         "version": 2
@@ -206,7 +212,14 @@
           "td_width_to_size_filter_ratio": 0.9
         }
       ],
-      "track_widths": [],
+      "track_widths": [
+        0.0,
+        0.35,
+        0.5,
+        0.9,
+        1.2,
+        1.5
+      ],
       "tuning_pattern_settings": {
         "diff_pair_defaults": {
           "corner_radius_percentage": 80,
@@ -233,7 +246,20 @@
           "spacing": 0.6
         }
       },
-      "via_dimensions": [],
+      "via_dimensions": [
+        {
+          "diameter": 0.0,
+          "drill": 0.0
+        },
+        {
+          "diameter": 0.8,
+          "drill": 0.4
+        },
+        {
+          "diameter": 1.2,
+          "drill": 0.6
+        }
+      ],
       "zones_allow_external_fillets": false
     },
     "ipc2581": {
@@ -243,7 +269,7 @@
       "internal_id": "",
       "mfg": "",
       "mpn": "",
-      "sch_revision": ""
+      "sch_revision": "1.0"
     },
     "layer_pairs": [],
     "layer_presets": [],
@@ -521,11 +547,7 @@
       "version": 5
     },
     "net_colors": {},
-    "netclass_assignments": {
-      "/12V_FAN": [
-        "Power"
-      ]
-    },
+    "netclass_assignments": {},
     "netclass_patterns": []
   },
   "pcbnew": {
@@ -666,13 +688,18 @@
       {
         "filename": "Motherboard_chessbot.kicad_sch",
         "name": "Motherboard_chessbot",
-        "uuid": "00000000-0000-0000-0000-000000000000"
+        "uuid": "7a8418b4-0eb2-4d5c-abc2-4f2b5bf0734f"
       }
     ],
     "used_designators": "",
     "variants": []
   },
-  "sheets": [],
+  "sheets": [
+    [
+      "7a8418b4-0eb2-4d5c-abc2-4f2b5bf0734f",
+      "Motherboard_chessbot"
+    ]
+  ],
   "text_variables": {},
   "tuning_profiles": {
     "meta": {
