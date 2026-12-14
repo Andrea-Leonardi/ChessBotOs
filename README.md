@@ -16,7 +16,7 @@
 
 ## Highlights
 
-- **5-Bar Parallel SCARA Kinematics:** Analytical inverse kinematics (`a = 183 mm`, `b = 230 mm`, `16T:100T` belt reduction) ported from Python (`IK.py`) to real-time ESP32 C++ (`scara_ik.ino`) with trapezoidal acceleration ramps and **~1.6 mm RMS positional accuracy** calibrated across 35 measured board points.
+- **5-Bar Parallel SCARA Kinematics:** Analytical inverse kinematics (`a = 183 mm`, `b = 230 mm`, `16T:100T` belt reduction) ported from Python (`IK.py`) to real-time ESP32 C++ (`chessbot_controller.ino`) with trapezoidal acceleration ramps, hardware endstop homing (`G34`/`G35`), and **~1.6 mm RMS positional accuracy** calibrated across 35 measured board points.
 - **2-Stage Computer Vision Pipeline:** Overhead **ESP32-S3 + OV5640** autofocus camera stream with 1:1 hardware crop, **ArUco homography** board warping (`800×800` → 64 cells), and dual **PyTorch ResNet-18** models (3-class occupancy/color + 13-class full piece classification) with Class Activation Map (CAM) interpretability.
 - **Custom 2-Layer Mainboard PCB:** Designed from scratch in **KiCad 10.0** (`100 × 100 mm`, **0 DRC errors**, **0 unconnected pads**), integrating an ESP32 38-pin controller, 3× **TMC2209** stepper drivers, triple side-by-side **MP1584EN** buck rails (5V logic/camera/clock + 6V 25 kg gripper servo + 12V cooling fan), NC hardware E-Stop cutting motor power only (`VMOT_24V`), Main Switch, and unified JST-XH connectors.
 - **3D-Printed Mechanics & Clock Console:** Full PETG + 2020 aluminum extrusion robot CAD (`ChessBot_checkpoint_4.blend`) and a dedicated touchscreen **Chess Clock Console** (`ChessBot_ClockConsole.blend`) housing an ESP32-S3 4.0" IPS capacitive display and a mechanical MX top switch.
@@ -96,12 +96,12 @@ ChessBotOs/
 │   ├── specifiche_funzionali_chessbot.md       # Functional specs, UX flows & Fair Clock logic
 │   ├── bom_componenti_chessbot.md              # Bill of Materials aligned with CAD & PCB
 │   ├── guida_pcb_kicad_chessbot.md             # PCB design & assembly guide
-│   └── images/                                 # PCB 3D renders
+│   └── images/                                 # PCB 3D renders & SCARA/Z kinematic reference diagrams
 └── test/                                       # Prototype modules & validation tools
     ├── InverseKinematic/
     │   └── IK.py                               # Analytical 5-bar parallel SCARA inverse kinematics
-    ├── scara_ik/
-    │   └── scara_ik.ino                        # ESP32 C++ IK firmware + serial CLI (a1..h8, z±mm, home)
+    ├── chessbot_controller/
+    │   └── chessbot_controller.ino             # ESP32 C++ SCARA + Z + Servo + Endstop firmware & serial CLI
     ├── stepper/
     │   └── stepper.ino                         # Stepper & microstepping bring-up test
     ├── pinzaInput/                             # Gripper servo actuation test
@@ -116,13 +116,30 @@ ChessBotOs/
 
 ## Subsystems & Quick Start
 
-### 1. 5-Bar SCARA Kinematics & Motion Control (`test/InverseKinematic`, `test/scara_ik`)
+### 1. 5-Bar SCARA Kinematics & Motion Control (`test/InverseKinematic`, `test/chessbot_controller`)
 - **Python prototype (`test/InverseKinematic/IK.py`):** Solves left/right shoulder angles `(θ_L, θ_R)` for any `(x, y)` coordinate or chess square (`a1`–`h8`), `home`, and `cemetery` discard zone.
-- **ESP32 firmware (`test/scara_ik/scara_ik.ino`):** Real-time coordinated L/R + Z-axis (`T8×8`, `1:3` reduction) motion with trapezoidal velocity ramps and an interactive `115200` baud serial monitor:
+- **ESP32 firmware (`test/chessbot_controller/chessbot_controller.ino`):** Real-time coordinated L/R + Z-axis + gripper servo motion with trapezoidal velocity ramps, hardware endstops (`G34` = Z, `G35` = XY homing), and an interactive `115200` baud serial monitor:
+  - Homing & endstops: `homing`, `homexy`, `homez`, `endstop` / `e`, `forcehome`
   - Squares: `a1` .. `h8` (e.g. `e4`, `a8`)
   - Special targets: `home`, `cemetery`, direct `x,y` coordinates
-  - Z-axis: relative `z+10` / `z-10` or absolute `z0` / `z20`
+  - Z-axis: relative `z+10` / `z-10`, absolute `z0` / `z20`, speed `zf <Hz>`
+  - Gripper servo: `s<deg>` / `soff`
   - Telemetry: `pos` or `?`
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/chessbot_kinematics_top_view.png" alt="ChessBot Kinematics Top View (XY)" />
+      <br />
+      <sub><b>Vista dall'Alto (Piano XY)</b> — Quote &amp; variabili <code>chessbot_controller.ino</code></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/images/chessbot_kinematics_side_view.png" alt="ChessBot Kinematics Side View (YZ)" />
+      <br />
+      <sub><b>Vista Laterale (Piano YZ)</b> — Asse Z, endstop <code>G34</code>/<code>G35</code>, testa &amp; flessione</sub>
+    </td>
+  </tr>
+</table>
 
 ### 2. ESP32-S3 Overhead Camera (`test/esp32_cam_stream`)
 Firmware for **Goouuu ESP32-S3-N16R8** with **OV5640** sensor:

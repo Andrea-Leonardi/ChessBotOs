@@ -1,5 +1,8 @@
+import argparse
 import os
 import time
+import urllib.request
+from urllib.parse import urlparse
 
 import cv2
 import numpy as np
@@ -90,7 +93,69 @@ def draw_board_predictions(
     return vis
 
 
+def configure_esp32_square_resolution(raw_source: str, size: int = 1024, timeout: float = 3.0) -> None:
+    if size <= 0 or raw_source.strip().isdigit():
+        return
+    s = raw_source.strip()
+    if not s.startswith(("http://", "https://")):
+        s = "http://" + s
+    p = urlparse(s)
+    if not p.hostname:
+        return
+    url = (
+        f"{p.scheme}://{p.hostname}/resolution?sx=324&sy=0&ex=2299&ey=1951"
+        f"&offx=16&offy=4&tx=2844&ty=1968&ox={size}&oy={size}&scale=1&binning=0"
+    )
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as resp:
+            if resp.status == 200:
+                print(f"[CAM] ESP32-CAM set to {size}x{size} (Square)")
+        time.sleep(0.4)
+    except Exception as exc:
+        print(f"[WARN] Could not set ESP32-CAM resolution: {exc}")
+
+
+def parse_source(raw: str) -> tuple[int | str, bool]:
+    """Return (source, is_capture_url). Accepts webcam index, ESP32 IP/URL, or stream/capture URL."""
+    s = raw.strip()
+    if s.isdigit():
+        return int(s), False
+    if not s.startswith(("http://", "https://")):
+        s = "http://" + s
+    if "/capture" in s:
+        return s, True
+    if ":81" in s or "/stream" in s:
+        return s, False
+    # Base ESP32-CAM URL like http://192.168.1.79/ -> stream on port 81
+    base = s.rstrip("/")
+    return f"{base}:81/stream", False
+
+
+def read_capture_frame(url: str, timeout: float = 3.0) -> np.ndarray | None:
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as resp:
+            data = np.frombuffer(resp.read(), dtype=np.uint8)
+        return cv2.imdecode(data, cv2.IMREAD_COLOR)
+    except Exception as exc:
+        print(f"Capture error ({url}): {exc}")
+        return None
+
+
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Live 13-class ResNet-18 chess piece inference")
+    parser.add_argument(
+        "--source",
+        default="0",
+        help="Webcam index (e.g. 0), ESP32-CAM IP/URL (e.g. http://192.168.1.79/), or /capture URL",
+    )
+    parser.add_argument(
+        "--res",
+        type=int,
+        default=1024,
+        help="ESP32-CAM square resolution at startup (default 1024, 0 to skip)",
+    )
+    args = parser.parse_args()
+
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Live inference (13 classes) on: {device}")
 
@@ -101,16 +166,40 @@ def main() -> None:
         transforms.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225]),
     ])
 
-    cap = cv2.VideoCapture(0)
-    if not cap.isOpened():
-        print("Error: unable to open camera!")
-        return
+    configure_esp32_square_resolution(args.source, args.res)
+    source, is_capture = parse_source(args.source)
+    print(f"Opening camera source: {source}")
 
+    cap = None
+    if not is_capture:
+        cap = cv2.VideoCapture(source)
+        cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+        if not cap.isOpened():
+            print(f"Error: unable to open camera source '{source}'!")
+            print("If using ESP32-CAM, make sure any browser stream tab is CLOSED.")
+            return
+
+    cv2.namedWindow("Original Camera", cv2.WINDOW_NORMAL)
+    cv2.resizeWindow("Original Camera", 800, 800)
+
+    printed_res = False
     prev_t = time.time()
     while True:
-        ret, frame = cap.read()
-        if not ret:
-            break
+        if is_capture:
+            frame = read_capture_frame(str(source))
+            if frame is None:
+                continue
+        else:
+            ret, frame = cap.read()
+            if not ret:
+                break
+
+        if not printed_res:
+            h, w = frame.shape[:2]
+            print(f"Frame resolution: {w}x{h}")
+            if w < 600 or h < 600:
+                print("Warning: low resolution detected! Set a higher resolution (e.g. 800x800 / 1024x1024) on the ESP32-CAM web UI.")
+            printed_res = True
 
         corners, ids, _ = DETECTOR.detectMarkers(frame)
         if ids is not None:
@@ -152,7 +241,8 @@ def main() -> None:
         if cv2.waitKey(1) & 0xFF in (ord("q"), ord("Q"), 27):
             break
 
-    cap.release()
+    if cap is not None:
+        cap.release()
     cv2.destroyAllWindows()
 
 

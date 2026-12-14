@@ -1,0 +1,315 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1020" viewBox="0 0 1600 1020">
+  <defs>
+    
+    <marker id="arr-end-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#f97316"/>
+    </marker>
+    <marker id="arr-start-red" viewBox="0 0 10 10" refX="1.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 10 1.2 L 1 5 L 10 8.8 z" fill="#f97316"/>
+    </marker>
+
+    <marker id="arr-end-crimson" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#ef4444"/>
+    </marker>
+    <marker id="arr-start-crimson" viewBox="0 0 10 10" refX="1.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 10 1.2 L 1 5 L 10 8.8 z" fill="#ef4444"/>
+    </marker>
+
+    <marker id="arr-end-cyan" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="arr-start-cyan" viewBox="0 0 10 10" refX="1.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 10 1.2 L 1 5 L 10 8.8 z" fill="#38bdf8"/>
+    </marker>
+
+    <marker id="arr-end-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#22c55e"/>
+    </marker>
+    <marker id="arr-start-green" viewBox="0 0 10 10" refX="1.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 10 1.2 L 1 5 L 10 8.8 z" fill="#22c55e"/>
+    </marker>
+
+    <marker id="arr-end-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#facc15"/>
+    </marker>
+    <marker id="arr-start-amber" viewBox="0 0 10 10" refX="1.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 10 1.2 L 1 5 L 10 8.8 z" fill="#facc15"/>
+    </marker>
+
+    <marker id="arr-end-slate" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#94a3b8"/>
+    </marker>
+    <marker id="arr-start-slate" viewBox="0 0 10 10" refX="1.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 10 1.2 L 1 5 L 10 8.8 z" fill="#94a3b8"/>
+    </marker>
+
+    <marker id="arr-end-purple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#c084fc"/>
+    </marker>
+    <marker id="arr-start-purple" viewBox="0 0 10 10" refX="1.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 10 1.2 L 1 5 L 10 8.8 z" fill="#c084fc"/>
+    </marker>
+    <linearGradient id="bgGrad2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0b1220"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="8" stroke="#334155" stroke-width="2"/>
+    </pattern>
+  </defs>
+
+  <rect width="1600" height="1020" fill="url(#bgGrad2)"/>
+  <rect x="24" y="84" width="1044" height="912" rx="14" fill="#0d1526" stroke="#1e293b" stroke-width="1.5"/>
+
+  <text x="36" y="42" fill="#f8fafc" font-family="Segoe UI, Arial, sans-serif" font-size="26" font-weight="700">
+    ChessBot — Vista Laterale (Piano YZ) · Asse Z, Endstop G34/G35, Testa &amp; Flessione
+  </text>
+  <text x="36" y="68" fill="#94a3b8" font-family="Consolas, monospace" font-size="14">
+    Riferimento firmware: ChessBotOs/test/chessbot_controller/chessbot_controller.ino  |  Sezione laterale (Y = avanti, Z = altezza)
+  </text>
+
+
+  <rect x="46" y="815.0" width="998" height="22" fill="#1e293b" stroke="#475569" stroke-width="1.5"/>
+  <rect x="46" y="837.0" width="998" height="16" fill="url(#hatch)" opacity="0.6"/>
+  <text x="62" y="830.0" fill="#94a3b8" font-family="Consolas, monospace" font-size="11.5" font-weight="700">Base / Piano scacchiera</text>
+
+
+  <line x1="199.0" y1="122" x2="199.0" y2="889.1" stroke="#38bdf8" stroke-width="1.3" stroke-dasharray="6,4" opacity="0.7"/>
+  <line x1="385.0" y1="122" x2="385.0" y2="889.1" stroke="#f97316" stroke-width="1.4" stroke-dasharray="6,4" opacity="0.8"/>
+  <text x="199.0" y="114" fill="#38bdf8" font-family="Consolas, monospace" font-size="12" font-weight="700" text-anchor="middle">Asse Motori (Y=-92.1)</text>
+  <text x="385.0" y="114" fill="#f97316" font-family="Consolas, monospace" font-size="12" font-weight="700" text-anchor="middle">HOME (Y=0)</text>
+
+
+  <rect x="155.0" y="216.5" width="18" height="598.5" rx="3" fill="#334155" stroke="#64748b" stroke-width="1.5"/>
+  <rect x="187.0" y="227.9" width="12" height="547.2" fill="#64748b" stroke="#cbd5e1" stroke-width="1.2"/>
+
+  <line x1="187.0" y1="758.0" x2="199.0" y2="749.5" stroke="#0f172a" stroke-width="1.1"/>
+  <line x1="187.0" y1="738.0" x2="199.0" y2="729.5" stroke="#0f172a" stroke-width="1.1"/>
+  <line x1="187.0" y1="718.1" x2="199.0" y2="709.5" stroke="#0f172a" stroke-width="1.1"/>
+  <line x1="187.0" y1="698.1" x2="199.0" y2="689.6" stroke="#0f172a" stroke-width="1.1"/>
+  <line x1="187.0" y1="678.2" x2="199.0" y2="669.6" stroke="#0f172a" stroke-width="1.1"/>
+  <line x1="187.0" y1="658.2" x2="199.0" y2="649.7" stroke="#0f172a" stroke-width="1.1"/>
+  <line x1="187.0" y1="638.3" x2="199.0" y2="629.8" stroke="#0f172a" stroke-width="1.1"/>
+  <line x1="187.0" y1="618.4" x2="199.0" y2="609.8" stroke="#0f172a" stroke-width="1.1"/>
+  <line x1="187.0" y1="598.4" x2="199.0" y2="589.9" stroke="#0f172a" stroke-width="1.1"/>
+  <line x1="187.0" y1="578.5" x2="199.0" y2="569.9" stroke="#0f172a" stroke-width="1.1"/>
+  <line x1="187.0" y1="558.5" x2="199.0" y2="550.0" stroke="#0f172a" stroke-width="1.1"/>
+  <line x1="187.0" y1="538.5" x2="199.0" y2="530.0" stroke="#0f172a" stroke-width="1.1"/>
+  <line x1="187.0" y1="518.6" x2="199.0" y2="510.1" stroke="#0f172a" stroke-width="1.1"/>
+  <line x1="187.0" y1="498.6" x2="199.0" y2="490.1" stroke="#0f172a" stroke-width="1.1"/>
+  <line x1="187.0" y1="478.7" x2="199.0" y2="470.1" stroke="#0f172a" stroke-width="1.1"/>
+  <line x1="187.0" y1="458.8" x2="199.0" y2="450.2" stroke="#0f172a" stroke-width="1.1"/>
+  <line x1="187.0" y1="438.8" x2="199.0" y2="430.2" stroke="#0f172a" stroke-width="1.1"/>
+  <line x1="187.0" y1="418.8" x2="199.0" y2="410.3" stroke="#0f172a" stroke-width="1.1"/>
+  <line x1="187.0" y1="398.9" x2="199.0" y2="390.3" stroke="#0f172a" stroke-width="1.1"/>
+  <line x1="187.0" y1="378.9" x2="199.0" y2="370.4" stroke="#0f172a" stroke-width="1.1"/>
+  <line x1="187.0" y1="359.0" x2="199.0" y2="350.4" stroke="#0f172a" stroke-width="1.1"/>
+  <line x1="187.0" y1="339.1" x2="199.0" y2="330.5" stroke="#0f172a" stroke-width="1.1"/>
+  <line x1="187.0" y1="319.1" x2="199.0" y2="310.6" stroke="#0f172a" stroke-width="1.1"/>
+  <line x1="187.0" y1="299.1" x2="199.0" y2="290.6" stroke="#0f172a" stroke-width="1.1"/>
+  <line x1="187.0" y1="279.2" x2="199.0" y2="270.6" stroke="#0f172a" stroke-width="1.1"/>
+  <line x1="187.0" y1="259.2" x2="199.0" y2="250.7" stroke="#0f172a" stroke-width="1.1"/>
+  <line x1="187.0" y1="239.3" x2="199.0" y2="230.8" stroke="#0f172a" stroke-width="1.1"/>
+
+  <rect x="143.0" y="718.1" width="42" height="46" rx="4" fill="#0f172a" stroke="#38bdf8" stroke-width="2"/>
+  <text x="164.0" y="743.8" fill="#38bdf8" font-family="Consolas, monospace" font-size="11.5" font-weight="700" text-anchor="middle">mot_Z</text>
+  <text x="164.0" y="763.7" fill="#7dd3fc" font-family="Consolas, monospace" font-size="9.5" text-anchor="middle">G17/G5</text>
+
+  <rect x="205.0" y="695.3" width="24" height="15" rx="2" fill="#dc2626" stroke="#fecaca" stroke-width="1.5"/>
+
+
+  <rect x="173.0" y="364.7" width="54" height="108" rx="6" fill="#1e293b" stroke="#38bdf8" stroke-width="2.2"/>
+  <circle cx="199.0" cy="438.8" r="11" fill="#0f172a" stroke="#38bdf8" stroke-width="2"/>
+
+
+  <rect x="316.3" y="259.2" width="40.4" height="555.8" fill="#334155" stroke="#94a3b8" stroke-width="1.6" opacity="0.85"/>
+  <text x="336.5" y="245.0" fill="#cbd5e1" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="700" text-anchor="middle">2020</text>
+
+
+  <rect x="199.0" y="421.7" width="186.0" height="20" rx="6" fill="#0284c7" stroke="#38bdf8" stroke-width="2"/>
+  <text x="292.0" y="407.4" fill="#bae6fd" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="700" text-anchor="middle">Bracci SCARA</text>
+
+  <!-- Wrist Pin at Y=0 -->
+  <rect x="376.9" y="410.3" width="16" height="42" rx="3" fill="#f97316" stroke="#fff7ed" stroke-width="1.6"/>
+  <circle cx="385.0" cy="430.2" r="5" fill="#fff7ed"/>
+
+  <!-- Endstop fork + G35 switch BELOW arm plane -->
+  <rect x="356.7" y="467.3" width="56.6" height="24" rx="4" fill="#475569" stroke="#f97316" stroke-width="1.8"/>
+  <rect x="356.7" y="473.0" width="14" height="14" rx="2" fill="#dc2626" stroke="#fecaca" stroke-width="1.4"/>
+
+  <!-- Servo + Claws -->
+  <rect x="352.7" y="512.9" width="66" height="32" rx="4" fill="#1e293b" stroke="#c084fc" stroke-width="1.8"/>
+  <text x="385.7" y="532.9" fill="#e9d5ff" font-family="Consolas, monospace" font-size="10.5" font-weight="700" text-anchor="middle">Servo G16</text>
+
+  <path d="M 372.9,547.1 L 366.8,615.5 L 378.9,626.9" fill="none" stroke="#f97316" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M 397.1,547.1 L 403.2,615.5 L 391.1,626.9" fill="none" stroke="#f97316" stroke-width="3.2" stroke-linecap="round"/>
+
+  <rect x="456.8" y="797.9" width="513.1" height="17.1" rx="2" fill="#334155" stroke="#94a3b8" stroke-width="1.6"/>
+  <line x1="456.8" y1="797.9" x2="456.8" y2="815.0" stroke="#0f172a" stroke-width="1"/>
+  <line x1="520.9" y1="797.9" x2="520.9" y2="815.0" stroke="#0f172a" stroke-width="1"/>
+  <line x1="585.0" y1="797.9" x2="585.0" y2="815.0" stroke="#0f172a" stroke-width="1"/>
+  <line x1="649.2" y1="797.9" x2="649.2" y2="815.0" stroke="#0f172a" stroke-width="1"/>
+  <line x1="713.3" y1="797.9" x2="713.3" y2="815.0" stroke="#0f172a" stroke-width="1"/>
+  <line x1="777.4" y1="797.9" x2="777.4" y2="815.0" stroke="#0f172a" stroke-width="1"/>
+  <line x1="841.6" y1="797.9" x2="841.6" y2="815.0" stroke="#0f172a" stroke-width="1"/>
+  <line x1="905.7" y1="797.9" x2="905.7" y2="815.0" stroke="#0f172a" stroke-width="1"/>
+  <line x1="969.8" y1="797.9" x2="969.8" y2="815.0" stroke="#0f172a" stroke-width="1"/>
+  <text x="488.8" y="840.6" fill="#94a3b8" font-family="Consolas, monospace" font-size="11.5" font-weight="700" text-anchor="middle">a1</text>
+  <text x="553.0" y="840.6" fill="#94a3b8" font-family="Consolas, monospace" font-size="11.5" font-weight="700" text-anchor="middle">a2</text>
+  <text x="617.1" y="840.6" fill="#94a3b8" font-family="Consolas, monospace" font-size="11.5" font-weight="700" text-anchor="middle">a3</text>
+  <text x="681.2" y="840.6" fill="#94a3b8" font-family="Consolas, monospace" font-size="11.5" font-weight="700" text-anchor="middle">a4</text>
+  <text x="745.4" y="840.6" fill="#94a3b8" font-family="Consolas, monospace" font-size="11.5" font-weight="700" text-anchor="middle">a5</text>
+  <text x="809.5" y="840.6" fill="#94a3b8" font-family="Consolas, monospace" font-size="11.5" font-weight="700" text-anchor="middle">a6</text>
+  <text x="873.6" y="840.6" fill="#94a3b8" font-family="Consolas, monospace" font-size="11.5" font-weight="700" text-anchor="middle">a7</text>
+  <text x="937.8" y="840.6" fill="#94a3b8" font-family="Consolas, monospace" font-size="11.5" font-weight="700" text-anchor="middle">a8</text>
+
+  <path d="M 478.8,797.9 L 498.8,797.9 L 494.8,712.1 L 482.8,712.1 Z" fill="#475569" stroke="#cbd5e1" stroke-width="1.2"/>
+  <circle cx="488.8" cy="706.1" r="7" fill="#64748b" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="488.8" y="694.1" fill="#cbd5e1" font-family="Segoe UI, Arial, sans-serif" font-size="11" text-anchor="middle">Pedone (~35 mm)</text>
+
+  <path d="M 927.8,797.9 L 947.8,797.9 L 943.8,635.2 L 931.8,635.2 Z" fill="#475569" stroke="#cbd5e1" stroke-width="1.2"/>
+  <circle cx="937.8" cy="629.2" r="7" fill="#64748b" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="937.8" y="617.2" fill="#cbd5e1" font-family="Segoe UI, Arial, sans-serif" font-size="11" text-anchor="middle">Re (~62 mm)</text>
+
+  <line x1="385.0" y1="433.1" x2="937.8" y2="433.1" stroke="#22c55e" stroke-width="2.4" stroke-dasharray="8,4"/>
+  <text x="692.0" y="416.0" fill="#86efac" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="middle">
+    Quota costante grazie a compensazione Z (+zCompensationMm)
+  </text>
+
+  <path d="M 385.0,433.1 Q 677.9,447.3 937.8,487.2"
+        fill="none" stroke="#ef4444" stroke-width="2.8" stroke-dasharray="5,4"/>
+  <circle cx="937.8" cy="487.2" r="5.5" fill="#ef4444"/>
+  <circle cx="937.8" cy="433.1" r="5.5" fill="#22c55e"/>
+  <text x="631.4" y="504.3" fill="#fca5a5" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-style="italic" text-anchor="middle">
+    Flessione reale bracci senza compensazione (amplificata)
+  </text>
+
+
+  <rect x="1086" y="84" width="490" height="912" rx="14" fill="#111c32" stroke="#1e293b" stroke-width="1.5"/>
+  <text x="1108" y="122" fill="#f8fafc" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="700">
+    Guida Rapida (Asse Z, Endstop &amp; Testa)
+  </text>
+  <line x1="1108" y1="136" x2="1554" y2="136" stroke="#334155" stroke-width="1.2"/>
+
+
+  <rect x="1106" y="154" width="450" height="74" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.2"/>
+  <rect x="1106" y="154" width="5" height="74" rx="2" fill="#ef4444"/>
+  <text x="1120" y="176" fill="#ef4444" font-family="Consolas, monospace" font-size="13.5" font-weight="700">ENDSTOP_Z_PIN</text>
+  <text x="1544" y="176" fill="#f8fafc" font-family="Consolas, monospace" font-size="12.5" font-weight="700" text-anchor="end">G34 (Active LOW)</text>
+  <text x="1120" y="198" fill="#cbd5e1" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">Finecorsa inferiore Z: ferma ogni discesa 'z-'</text>
+  <text x="1120" y="216" fill="#94a3b8" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">e imposta lo zero fisico con 'homez' / 'homing'.</text>
+
+
+  <rect x="1106" y="238" width="450" height="74" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.2"/>
+  <rect x="1106" y="238" width="5" height="74" rx="2" fill="#ef4444"/>
+  <text x="1120" y="260" fill="#ef4444" font-family="Consolas, monospace" font-size="13.5" font-weight="700">ENDSTOP_XY_PIN</text>
+  <text x="1544" y="260" fill="#f8fafc" font-family="Consolas, monospace" font-size="12.5" font-weight="700" text-anchor="end">G35 (Active LOW)</text>
+  <text x="1120" y="282" fill="#cbd5e1" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">Finecorsa homing testa sul profilato 2020:</text>
+  <text x="1120" y="300" fill="#94a3b8" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">all'avvio l'ESP32 aspetta questo segnale per HOME.</text>
+
+
+  <rect x="1106" y="322" width="450" height="74" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.2"/>
+  <rect x="1106" y="322" width="5" height="74" rx="2" fill="#38bdf8"/>
+  <text x="1120" y="344" fill="#38bdf8" font-family="Consolas, monospace" font-size="13.5" font-weight="700">GEAR_RATIO_Z</text>
+  <text x="1544" y="344" fill="#f8fafc" font-family="Consolas, monospace" font-size="12.5" font-weight="700" text-anchor="end">0.50 (2:1)</text>
+  <text x="1120" y="366" fill="#cbd5e1" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">Rapporto giri motore / vite T8:</text>
+  <text x="1120" y="384" fill="#94a3b8" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">3.0 = 1:3 | 1.0 = 1:1 | 0.5 = 2:1 (più veloce).</text>
+
+
+  <rect x="1106" y="406" width="450" height="74" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.2"/>
+  <rect x="1106" y="406" width="5" height="74" rx="2" fill="#38bdf8"/>
+  <text x="1120" y="428" fill="#38bdf8" font-family="Consolas, monospace" font-size="13.5" font-weight="700">LEAD_Z_MM</text>
+  <text x="1544" y="428" fill="#f8fafc" font-family="Consolas, monospace" font-size="12.5" font-weight="700" text-anchor="end">8.0 mm/giro</text>
+  <text x="1120" y="450" fill="#cbd5e1" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">Passo della vite trapezoidale T8x8 (4 principi).</text>
+  <text x="1120" y="468" fill="#94a3b8" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">Con 1/8 microstep e ratio 0.5 -&gt; 100.0 step/mm.</text>
+
+
+  <rect x="1106" y="490" width="450" height="74" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.2"/>
+  <rect x="1106" y="490" width="5" height="74" rx="2" fill="#f97316"/>
+  <text x="1120" y="512" fill="#f97316" font-family="Consolas, monospace" font-size="13.5" font-weight="700">Z_DROOP_MM_A1_TO_A8</text>
+  <text x="1544" y="512" fill="#f8fafc" font-family="Consolas, monospace" font-size="12.5" font-weight="700" text-anchor="end">3.0 mm</text>
+  <text x="1120" y="534" fill="#cbd5e1" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">Abbassamento meccanico dei bracci da a1 ad a8:</text>
+  <text x="1120" y="552" fill="#94a3b8" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">lo script alza Z in automatico lungo Y per compensarlo.</text>
+
+
+  <rect x="1106" y="574" width="450" height="74" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.2"/>
+  <rect x="1106" y="574" width="5" height="74" rx="2" fill="#c084fc"/>
+  <text x="1120" y="596" fill="#c084fc" font-family="Consolas, monospace" font-size="13.5" font-weight="700">SERVO_PIN / s&lt;deg&gt;</text>
+  <text x="1544" y="596" fill="#f8fafc" font-family="Consolas, monospace" font-size="12.5" font-weight="700" text-anchor="end">G16 (0..270°)</text>
+  <text x="1120" y="618" fill="#cbd5e1" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">Servo pinza 25 kg (500..2500 us @ 50 Hz).</text>
+  <text x="1120" y="636" fill="#94a3b8" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">Usa 's90', 's140', ecc. per tarare aperto/chiuso.</text>
+
+
+  <rect x="1106" y="658" width="450" height="74" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.2"/>
+  <rect x="1106" y="658" width="5" height="74" rx="2" fill="#22c55e"/>
+  <text x="1120" y="680" fill="#22c55e" font-family="Consolas, monospace" font-size="13.5" font-weight="700">HOME_Z_BACKOFF_MM</text>
+  <text x="1544" y="680" fill="#f8fafc" font-family="Consolas, monospace" font-size="12.5" font-weight="700" text-anchor="end">3.0 mm</text>
+  <text x="1120" y="702" fill="#cbd5e1" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">Risalita tra 1° tocco veloce e 2° tocco lento</text>
+  <text x="1120" y="720" fill="#94a3b8" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">di precisione su G34 durante 'homez'.</text>
+
+
+  <rect x="1106" y="750" width="450" height="156" rx="8" fill="#431407" stroke="#f97316" stroke-width="1.4"/>
+  <text x="1120" y="774" fill="#fdba74" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="700">
+    Check veloce dopo aver modificato la testa:
+  </text>
+  <text x="1120" y="798" fill="#ffedd5" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">
+    • Se le pinze sono più lunghe/corte in Z: cambiano solo
+  </text>
+  <text x="1130" y="816" fill="#fed7aa" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">
+    le quote operative z... (nessuna modifica all'IK XY!).
+  </text>
+  <text x="1120" y="840" fill="#ffedd5" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">
+    • Se la testa pesa diversamente: ricontrolla Z_DROOP_MM_A1_TO_A8.
+  </text>
+  <text x="1120" y="864" fill="#ffedd5" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">
+    • Se G35 scatta prima/dopo: aggiorna ORIGIN_L_Y/R_Y e ROW1_CENTER_Y.
+  </text>
+  <text x="1120" y="888" fill="#fde68a" font-family="Consolas, monospace" font-size="11.5">
+    Nota PCB v1.4: sulla PCB definitiva inverti G34 &lt;-&gt; G35!
+  </text>
+
+
+  <text x="181.0" y="347.6" fill="#38bdf8" font-family="Consolas, monospace" font-size="11.5" font-weight="700" text-anchor="end">Carrello Z</text>
+  <text x="181.0" y="370.4" fill="#94a3b8" font-family="Consolas, monospace" font-size="10" text-anchor="end">(mot_L/R)</text>
+
+<line x1="97.0" y1="284.9" x2="97.0" y2="661.1" stroke="#38bdf8" stroke-width="2.0" marker-start="url(#arr-start-cyan)" marker-end="url(#arr-end-cyan)"/>
+<rect x="59.0" y="252.8" width="115.8" height="21.5" rx="5" fill="#0f172a" stroke="#38bdf8" stroke-width="1.25" opacity="0.96"/>
+<text x="117.0" y="267.0" fill="#38bdf8" font-family="Consolas, monospace" font-size="11.5" font-weight="700" text-anchor="middle">Asse Z (z+/z-)</text>
+
+  <text x="429.4" y="598.4" fill="#fdba74" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700">Centro pinze</text>
+  <text x="429.4" y="618.4" fill="#fed7aa" font-family="Consolas, monospace" font-size="11">(origine Y=0)</text>
+
+  <line x1="370.9" y1="487.2" x2="576.9" y2="574.8" stroke="#ef4444" stroke-width="1.6" stroke-dasharray="3,2"/>
+<rect x="576.9" y="552.8" width="232.0" height="44.0" rx="6" fill="#450a0a" stroke="#ef4444" stroke-width="1.5"/>
+<text x="692.9" y="571.3" fill="#fca5a5" font-family="Consolas, monospace" font-size="12.0" font-weight="700" text-anchor="middle">ENDSTOP_XY_PIN = G35</text>
+<text x="692.9" y="588.0" fill="#fecaca" font-family="Segoe UI, Arial, sans-serif" font-size="11.0" text-anchor="middle">Sotto l'asse bracci, tocca il 2020</text>
+  <line x1="229.0" y1="702.3" x2="576.9" y2="711.6" stroke="#ef4444" stroke-width="1.6" stroke-dasharray="3,2"/>
+<rect x="576.9" y="689.6" width="232.0" height="44.0" rx="6" fill="#450a0a" stroke="#ef4444" stroke-width="1.5"/>
+<text x="692.9" y="708.1" fill="#fca5a5" font-family="Consolas, monospace" font-size="12.0" font-weight="700" text-anchor="middle">ENDSTOP_Z_PIN = G34</text>
+<text x="692.9" y="724.8" fill="#fecaca" font-family="Segoe UI, Arial, sans-serif" font-size="11.0" text-anchor="middle">Finecorsa inferiore Z (Z = 0.0 mm)</text>
+<line x1="945.9" y1="433.1" x2="974.1" y2="433.1" stroke="#ef4444" stroke-width="1.1" stroke-dasharray="4,3" opacity="0.75"/>
+<line x1="945.9" y1="487.2" x2="974.1" y2="487.2" stroke="#ef4444" stroke-width="1.1" stroke-dasharray="4,3" opacity="0.75"/>
+<line x1="974.1" y1="433.1" x2="974.1" y2="487.2" stroke="#ef4444" stroke-width="2.0" marker-start="url(#arr-start-crimson)" marker-end="url(#arr-end-crimson)"/>
+<rect x="791.1" y="495.6" width="202.0" height="22.0" rx="5" fill="#0f172a" stroke="#ef4444" stroke-width="1.25" opacity="0.96"/>
+<text x="986.1" y="510.2" fill="#ef4444" font-family="Consolas, monospace" font-size="12" font-weight="700" text-anchor="end">Z_DROOP_MM_A1_TO_A8 = 3.0</text>
+<line x1="199.0" y1="410.3" x2="199.0" y2="324.8" stroke="#f97316" stroke-width="1.1" stroke-dasharray="4,3" opacity="0.75"/>
+<line x1="385.0" y1="410.3" x2="385.0" y2="324.8" stroke="#f97316" stroke-width="1.1" stroke-dasharray="4,3" opacity="0.75"/>
+<line x1="199.0" y1="324.8" x2="385.0" y2="324.8" stroke="#f97316" stroke-width="2.0" marker-start="url(#arr-start-red)" marker-end="url(#arr-end-red)"/>
+<rect x="214.2" y="297.8" width="155.5" height="22.5" rx="5" fill="#0f172a" stroke="#f97316" stroke-width="1.25" opacity="0.96"/>
+<text x="292.0" y="312.8" fill="#f97316" font-family="Consolas, monospace" font-size="12.5" font-weight="700" text-anchor="middle">ORIGIN_L_Y = -92.1</text>
+<line x1="385.0" y1="421.7" x2="385.0" y2="376.1" stroke="#22c55e" stroke-width="1.1" stroke-dasharray="4,3" opacity="0.75"/>
+<line x1="445.6" y1="421.7" x2="445.6" y2="376.1" stroke="#22c55e" stroke-width="1.1" stroke-dasharray="4,3" opacity="0.75"/>
+<line x1="385.0" y1="376.1" x2="445.6" y2="376.1" stroke="#22c55e" stroke-width="2.0" marker-start="url(#arr-start-green)" marker-end="url(#arr-end-green)"/>
+<rect x="472.3" y="350.5" width="179.7" height="22.0" rx="5" fill="#0f172a" stroke="#22c55e" stroke-width="1.25" opacity="0.96"/>
+<text x="479.3" y="365.1" fill="#22c55e" font-family="Consolas, monospace" font-size="12" font-weight="700" text-anchor="start">HOME_CLEAR_Y_MM = 30.0</text>
+<line x1="385.0" y1="410.3" x2="385.0" y2="284.9" stroke="#f97316" stroke-width="1.1" stroke-dasharray="4,3" opacity="0.75"/>
+<line x1="488.8" y1="678.2" x2="488.8" y2="284.9" stroke="#f97316" stroke-width="1.1" stroke-dasharray="4,3" opacity="0.75"/>
+<line x1="385.0" y1="284.9" x2="488.8" y2="284.9" stroke="#f97316" stroke-width="2.0" marker-start="url(#arr-start-red)" marker-end="url(#arr-end-red)"/>
+<rect x="483.9" y="258.9" width="171.0" height="22.5" rx="5" fill="#0f172a" stroke="#f97316" stroke-width="1.25" opacity="0.96"/>
+<text x="490.9" y="273.9" fill="#f97316" font-family="Consolas, monospace" font-size="12.5" font-weight="700" text-anchor="start">ROW1_CENTER_Y = 51.4</text>
+<line x1="488.8" y1="849.2" x2="488.8" y2="894.8" stroke="#38bdf8" stroke-width="1.1" stroke-dasharray="4,3" opacity="0.75"/>
+<line x1="937.8" y1="849.2" x2="937.8" y2="894.8" stroke="#38bdf8" stroke-width="1.1" stroke-dasharray="4,3" opacity="0.75"/>
+<line x1="488.8" y1="894.8" x2="937.8" y2="894.8" stroke="#38bdf8" stroke-width="2.0" marker-start="url(#arr-start-cyan)" marker-end="url(#arr-end-cyan)"/>
+<rect x="515.6" y="902.2" width="395.4" height="22.0" rx="5" fill="#0f172a" stroke="#38bdf8" stroke-width="1.25" opacity="0.96"/>
+<text x="713.3" y="916.8" fill="#38bdf8" font-family="Consolas, monospace" font-size="12" font-weight="700" text-anchor="middle">7 x SQUARE_SIZE_MM = 222.25 mm (da riga 1 a riga 8)</text>
+</svg>

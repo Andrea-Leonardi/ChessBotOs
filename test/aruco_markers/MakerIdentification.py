@@ -1,5 +1,60 @@
+import argparse
+import time
+import urllib.request
+from urllib.parse import urlparse
+
 import cv2
 import numpy as np
+
+parser = argparse.ArgumentParser(description="Verify ArUco markers and 800x800 chessboard warp")
+parser.add_argument(
+    "--source",
+    default="0",
+    help="Webcam index (e.g. 0), ESP32-CAM IP/URL (e.g. http://192.168.1.79/), or /capture URL",
+)
+parser.add_argument(
+    "--res",
+    type=int,
+    default=1024,
+    help="ESP32-CAM square resolution at startup (default 1024, 0 to skip)",
+)
+args = parser.parse_args()
+
+
+def configure_esp32_square_resolution(raw_source: str, size: int = 1024, timeout: float = 3.0) -> None:
+    if size <= 0 or raw_source.strip().isdigit():
+        return
+    s = raw_source.strip()
+    if not s.startswith(("http://", "https://")):
+        s = "http://" + s
+    p = urlparse(s)
+    if not p.hostname:
+        return
+    url = (
+        f"{p.scheme}://{p.hostname}/resolution?sx=324&sy=0&ex=2299&ey=1951"
+        f"&offx=16&offy=4&tx=2844&ty=1968&ox={size}&oy={size}&scale=1&binning=0"
+    )
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as resp:
+            if resp.status == 200:
+                print(f"[CAM] ESP32-CAM set to {size}x{size} (Square)")
+        time.sleep(0.4)
+    except Exception as exc:
+        print(f"[WARN] Could not set ESP32-CAM resolution: {exc}")
+
+
+def parse_source(raw: str) -> tuple[int | str, bool]:
+    s = raw.strip()
+    if s.isdigit():
+        return int(s), False
+    if not s.startswith(("http://", "https://")):
+        s = "http://" + s
+    if "/capture" in s:
+        return s, True
+    if ":81" in s or "/stream" in s:
+        return s, False
+    return f"{s.rstrip('/')}:81/stream", False
+
 
 # 1. ArUco configuration
 aruco_dict = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
@@ -23,16 +78,37 @@ dst_points = np.array([
     [-off_px, IMG_SIDE_PX + off_px],              # Marker 3 (a1 - bottom left)
 ], dtype="float32")
 
-cap = cv2.VideoCapture(0)  # Change 0 to 1 or an IP URL if using an external camera
-if not cap.isOpened():
-    print("Error: unable to connect to the camera stream!")
-    print("Check that the camera index/IP is correct and any browser stream is CLOSED.")
-    exit()
+configure_esp32_square_resolution(args.source, args.res)
+source, is_capture = parse_source(args.source)
+print(f"Opening camera source: {source}")
+
+cap = None
+if not is_capture:
+    cap = cv2.VideoCapture(source)
+    cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+    if not cap.isOpened():
+        print("Error: unable to connect to the camera stream!")
+        print("Check that the camera index/IP is correct and any browser stream is CLOSED.")
+        exit()
+
+cv2.namedWindow("Original Camera", cv2.WINDOW_NORMAL)
+cv2.resizeWindow("Original Camera", 800, 800)
 
 while True:
-    ret, frame = cap.read()
-    if not ret:
-        break
+    if is_capture:
+        try:
+            with urllib.request.urlopen(str(source), timeout=3.0) as resp:
+                data = np.frombuffer(resp.read(), dtype=np.uint8)
+            frame = cv2.imdecode(data, cv2.IMREAD_COLOR)
+        except Exception as exc:
+            print(f"Capture error: {exc}")
+            continue
+        if frame is None:
+            continue
+    else:
+        ret, frame = cap.read()
+        if not ret:
+            break
 
     corners, ids, _ = detector.detectMarkers(frame)
 
@@ -78,5 +154,6 @@ while True:
     if cv2.waitKey(1) & 0xFF == ord("q"):
         break
 
-cap.release()
+if cap is not None:
+    cap.release()
 cv2.destroyAllWindows()

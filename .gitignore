@@ -28,5 +28,6 @@ Thumbs.db
 # KiCad & Blender backups / lockfiles
 ~*.lck
 *-backups/
+.history/
 *.kicad_prl
 *.blend1
