@@ -96,7 +96,7 @@ ChessBotOs/
 │   ├── specifiche_funzionali_chessbot.md       # Functional specs, UX flows & Fair Clock logic
 │   ├── bom_componenti_chessbot.md              # Bill of Materials aligned with CAD & PCB
 │   ├── guida_pcb_kicad_chessbot.md             # PCB design & assembly guide
-│   └── images/                                 # PCB 3D renders & SCARA/Z kinematic reference diagrams
+│   └── images/                                 # PCB 3D renders
 └── test/                                       # Prototype modules & validation tools
     ├── InverseKinematic/
     │   └── IK.py                               # Analytical 5-bar parallel SCARA inverse kinematics
@@ -125,21 +125,6 @@ ChessBotOs/
   - Z-axis: relative `z+10` / `z-10`, absolute `z0` / `z20`, speed `zf <Hz>`
   - Gripper servo: `s<deg>` / `soff`
   - Telemetry: `pos` or `?`
-
-<table>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/images/chessbot_kinematics_top_view.png" alt="ChessBot Kinematics Top View (XY)" />
-      <br />
-      <sub><b>Vista dall'Alto (Piano XY)</b> — Quote &amp; variabili <code>chessbot_controller.ino</code></sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/images/chessbot_kinematics_side_view.png" alt="ChessBot Kinematics Side View (YZ)" />
-      <br />
-      <sub><b>Vista Laterale (Piano YZ)</b> — Asse Z, endstop <code>G34</code>/<code>G35</code>, testa &amp; flessione</sub>
-    </td>
-  </tr>
-</table>
 
 ### 2. ESP32-S3 Overhead Camera (`test/esp32_cam_stream`)
 Firmware for **Goouuu ESP32-S3-N16R8** with **OV5640** sensor:

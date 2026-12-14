@@ -14,7 +14,7 @@
 //   - Homing & Endstop:   homing (XY + Z) | homexy (solo G35) | homez (solo G34)
 //                         endstop / e (stato live G34/G35) | forcehome (azzera a banco senza endstop)
 //   - Casella scacchiera: a1 .. h8 (es. a8, e4, h1)
-//   - Posizioni speciali: home (0, 0), cemetery (176, 179.4)
+//   - Posizioni speciali: home (0, 0), cemetery (176, 152.3)
 //   - Coordinate dirette: x,y (es. 0,0 oppure -32.5,140)
 //   - Asse Z relativo:    z+10 (sale di 10 mm), z-10 (scende di 10 mm, con stop su endstop G34)
 //   - Asse Z assoluto:    z0, z20 (porta Z a quota assoluta rispetto allo zero)
@@ -120,18 +120,18 @@ constexpr long MIN_FREQ_Z_HZ   = 600;
 long maxFreqZHz                = 4000; // Modificabile a runtime con 'zf <Hz>'
 constexpr long RAMP_STEPS_Z    = 400;
 
-// ---------------- Geometria SCARA & Testa (da IK.py) ----------------
-// Coordinate dei due motori L/R nel sistema di riferimento con origine (0, 0) = centro pinze in HOME
+// ---------------- Geometria SCARA & Testa (quote da ChessBot.blend) ----------------
+// Coordinate dei due motori L/R nel sistema di riferimento con origine (0, 0) = HOME su endstop G35
 constexpr double ORIGIN_L_X = -45.0;
-constexpr double ORIGIN_L_Y = -92.1; // <-- Dipende dalla posizione Y della testa/pinze in HOME!
+constexpr double ORIGIN_L_Y = -118.12; // Aggiornato da ChessBot.blend (nuova testa su HW_Endstop_XY; era -92.1)
 constexpr double ORIGIN_R_X =  45.0;
-constexpr double ORIGIN_R_Y = -92.1; // <-- Uguale a ORIGIN_L_Y
-constexpr double ARM_A      = 183.0; // Lunghezza braccio prossimale (motore -> gomito)
-constexpr double ARM_B      = 230.0; // Lunghezza braccio distale (gomito -> perno polso)
+constexpr double ORIGIN_R_Y = -118.12; // Uguale a ORIGIN_L_Y
+constexpr double ARM_A      = 183.0;   // Braccio prossimale (180.0 in ChessBot.blend; 183.0 calibrato sul braccio fisico)
+constexpr double ARM_B      = 230.0;   // Braccio distale (gomito -> perno polso)
 
-// Parametri scacchiera (8 caselle reali = 254 mm -> 31.75 mm/casella, centro d1/e1 a Y = 51.4 mm)
+// Parametri scacchiera (8 caselle reali = 254 mm -> 31.75 mm/casella, centro d1/e1 a Y = 24.29 mm da HOME)
 constexpr double SQUARE_SIZE_MM = 254.0 / 8.0;
-constexpr double ROW1_CENTER_Y  = 51.4; // <-- Distanza Y dal centro pinze in HOME al centro di d1/e1!
+constexpr double ROW1_CENTER_Y  = 24.29; // Aggiornato da ChessBot.blend (centro pinze in HOME -> centro d1/e1; era 51.4)
 
 // Offset della scacchiera rispetto a home (0, 0) in mm:
 // +X = più a destra, +Y = più avanti
@@ -798,7 +798,7 @@ bool parseCommandToTarget(const String& rawCmd, double& outX, double& outY, Stri
 
   if (cmd == "cemetery") {
     outX = 176.0 + BOARD_OFFSET_X;
-    outY = 179.4 + BOARD_OFFSET_Y;
+    outY = 152.3 + BOARD_OFFSET_Y; // Aggiornato per il nuovo HOME (era 179.4 -> -27.1 mm)
     label = "cemetery";
     return true;
   }
