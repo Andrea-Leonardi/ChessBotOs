@@ -49,11 +49,13 @@ constexpr long   HOME_Z_SLOW_FREQ_HZ   = 400;   // Secondo tocco di precisione Z
 constexpr double HOME_Z_BACKOFF_MM     = 3.0;   // Risalita tra primo e secondo tocco Z (mm)
 constexpr double HOME_Z_MAX_TRAVEL_MM  = 220.0; // Corsa massima di sicurezza homing Z (mm)
 
-constexpr long   HOME_XY_FAST_FREQ_HZ  = 1600;  // Avvicinamento homing XY (step/s)
-constexpr long   HOME_XY_SLOW_FREQ_HZ  = 500;   // Secondo tocco di precisione XY (step/s)
+constexpr long   HOME_XY_FAST_FREQ_HZ  = 1200;  // Avvicinamento homing XY (step/s)
+constexpr long   HOME_XY_SLOW_FREQ_HZ  = 400;   // Secondo tocco di precisione XY (step/s)
 constexpr double HOME_XY_BACKOFF_DEG   = 2.0;   // Rilascio in avanti tra 1° e 2° tocco XY (gradi motore)
 constexpr double HOME_XY_MAX_DEG       = 60.0;  // Corsa massima di sicurezza homing XY (gradi motore)
-constexpr double HOME_REZERO_CREEP_DEG = 2.0;   // Extra corsa lenta su comando 'home' per confermare G35
+constexpr long   HOME_DOCK_FREQ_HZ     = 2800;  // Velocità dolce di ingresso finale (0, 30mm) -> home (0, 0)
+constexpr double HOME_REZERO_CREEP_DEG = 8.0;   // Extra corsa lenta dritta indietro su 'home' per confermare G35
+constexpr long   HOME_REZERO_FREQ_HZ   = 650;   // Velocità dolce ricerca G35 al rientro in 'home' (step/s)
 
 // Parametri PWM servo pinza (Miuzei 25 kg 270 deg: 500..2500 us @ 50 Hz)
 constexpr int    SERVO_PWM_FREQ_HZ   = 50;
@@ -101,8 +103,10 @@ constexpr long RAMP_STEPS    = 2400;  // Passi di accelerazione/decelerazione L/
 // Ogni arrivo su XY termina SEMPRE con L in diminuzione (-APPROACH_DEG_L) e R in aumento (+APPROACH_DEG_R)
 // (cioè ritraendo leggermente i bracci verso la base: sicuro sia in home sia su a1..h8 e cemetery)
 constexpr bool ENABLE_ANTI_BACKLASH        = true;
-constexpr double BACKLASH_APPROACH_DEG     = 2.5; // gradi extra per scaricare il gioco (~7-8 mm)
-constexpr unsigned long BACKLASH_SETTLE_MS = 40;
+constexpr double BACKLASH_APPROACH_DEG     = 1.0;  // gradi extra per appoggio sul dente (~3 mm, corto e dolce)
+constexpr long BACKLASH_FREQ_HZ            = 2200; // velocità dolce dell'appoggio finale sul dente (step/s)
+constexpr long SLOW_START_FREQ_HZ          = 900;  // frequenza di partenza rampa per movimenti lenti (home/backlash)
+constexpr unsigned long BACKLASH_SETTLE_MS = 60;
 constexpr long BACKLASH_APPROACH_STEPS_L =
     static_cast<long>(BACKLASH_APPROACH_DEG * STEPS_PER_DEG_L + 0.5);
 constexpr long BACKLASH_APPROACH_STEPS_R =
@@ -119,6 +123,12 @@ constexpr long STEP_PULSE_Z_US = 2;
 constexpr long MIN_FREQ_Z_HZ   = 600;
 long maxFreqZHz                = 4000; // Modificabile a runtime con 'zf <Hz>'
 constexpr long RAMP_STEPS_Z    = 400;
+
+// Limiti software asse Z (attivi dopo homez/homing/forcehome):
+// Dopo la prima calibrazione lo script si fida dello zero Z e NON rilegge G34 durante i movimenti normali,
+// così un falso contatto sul cavo dell'endstop Z non azzera mai Z a mezz'aria!
+constexpr double Z_SOFT_MIN_MM = 0.0;
+constexpr double Z_SOFT_MAX_MM = 150.0;
 
 // ---------------- Geometria SCARA & Testa (quote da ChessBot.blend) ----------------
 // Coordinate dei due motori L/R nel sistema di riferimento con origine (0, 0) = HOME su endstop G35
@@ -175,12 +185,12 @@ inline bool readEndstopRaw(int pin, bool activeLow) {
   return activeLow ? (val == LOW) : (val == HIGH);
 }
 
-// Filtro rapido per i loop di stepping (0 overhead quando aperto; 4 letture consecutive quando scatta)
+// Filtro rapido per i loop di homing (0 overhead quando aperto; 8 letture consecutive quando scatta)
 bool isEndstopTriggeredFast(int pin, bool activeLow) {
   if (!readEndstopRaw(pin, activeLow)) {
     return false;
   }
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < 7; i++) {
     delayMicroseconds(25);
     if (!readEndstopRaw(pin, activeLow)) {
       return false;
@@ -372,13 +382,17 @@ bool computeIK(double targetX, double targetY, double& outAngleL, double& outAng
 }
 
 // ---------------- Movimento Motori L/R (XY) ----------------
-void moveMotorsSimultaneous(long deltaStepsL, long deltaStepsR) {
+bool moveMotorsSimultaneousEx(long deltaStepsL, long deltaStepsR, long maxFreqLimitHz, bool stopOnEndstopXY) {
   const long stepsL = labs(deltaStepsL);
   const long stepsR = labs(deltaStepsR);
   const long totalTicks = max(stepsL, stepsR);
 
   if (totalTicks == 0) {
-    return;
+    return stopOnEndstopXY ? isEndstopXYFast() : false;
+  }
+
+  if (stopOnEndstopXY && isEndstopXYFast()) {
+    return true;
   }
 
   bool dirHighL = (deltaStepsL >= 0);
@@ -390,16 +404,23 @@ void moveMotorsSimultaneous(long deltaStepsL, long deltaStepsR) {
   digitalWrite(DIR_PIN_R, dirHighR ? HIGH : LOW);
   delayMicroseconds(10); // Setup time DIR prima del fronte STEP
 
-  const long ramp = min(RAMP_STEPS, totalTicks / 2);
-  const long startFreq = min(MIN_FREQ_HZ, MAX_FREQ_HZ);
-  const long freqSpan = MAX_FREQ_HZ - startFreq;
+  const long targetMaxFreq = max(400L, min(maxFreqLimitHz, MAX_FREQ_HZ));
+  const long baseMinFreq   = (targetMaxFreq <= 3500L) ? SLOW_START_FREQ_HZ : MIN_FREQ_HZ;
+  const long startFreq     = min(baseMinFreq, targetMaxFreq);
+  const long freqSpan      = targetMaxFreq - startFreq;
+  const long rampLimit     = (targetMaxFreq <= 3500L) ? 600L : RAMP_STEPS;
+  const long ramp          = min(rampLimit, totalTicks / 2);
 
   long errL = 0;
   long errR = 0;
 
   // Interpolazione coordinata a 2 assi (Bresenham) per L e R
   for (long i = 0; i < totalTicks; i++) {
-    long freqHz = MAX_FREQ_HZ;
+    if (stopOnEndstopXY && isEndstopXYFast()) {
+      return true;
+    }
+
+    long freqHz = targetMaxFreq;
     if (ramp > 0 && freqSpan > 0) {
       if (i < ramp) {
         freqHz = startFreq + (freqSpan * i) / ramp;
@@ -436,6 +457,11 @@ void moveMotorsSimultaneous(long deltaStepsL, long deltaStepsR) {
       delayMicroseconds(lowDelayUs);
     }
   }
+  return false;
+}
+
+void moveMotorsSimultaneous(long deltaStepsL, long deltaStepsR) {
+  moveMotorsSimultaneousEx(deltaStepsL, deltaStepsR, MAX_FREQ_HZ, false);
 }
 
 // Movimento simmetrico lento lungo Y per homing XY (-Y = verso home: L negativo, R positivo)
@@ -497,14 +523,14 @@ void moveXYWithAntiBacklash(long targetStepsL, long targetStepsR) {
     return;
   }
 
-  // Punto di pre-avvicinamento: sposta in avanti (+APPROACH su L, -APPROACH su R)
-  // così entrambi gli assi compiono gli ultimi 2.5 deg sempre nello stesso identico verso
+  // Punto di pre-avvicinamento: sposta di soli BACKLASH_APPROACH_DEG (+1 deg su L, -1 deg su R)
+  // e fa l'appoggio finale sul dente LENTAMENTE (BACKLASH_FREQ_HZ) per evitare perdita passi
   const long preStepsL = targetStepsL + BACKLASH_APPROACH_STEPS_L;
   const long preStepsR = targetStepsR - BACKLASH_APPROACH_STEPS_R;
 
   moveMotorsSimultaneous(preStepsL - currentStepsL, preStepsR - currentStepsR);
   delay(BACKLASH_SETTLE_MS);
-  moveMotorsSimultaneous(targetStepsL - preStepsL, targetStepsR - preStepsR);
+  moveMotorsSimultaneousEx(targetStepsL - preStepsL, targetStepsR - preStepsR, BACKLASH_FREQ_HZ, false);
 }
 
 void moveXYToTarget(long targetStepsL, long targetStepsR, bool startingFromHome, bool goingToHome) {
@@ -514,21 +540,21 @@ void moveXYToTarget(long targetStepsL, long targetStepsR, bool startingFromHome,
 
   // 1) Se parto da home verso un altro punto: esco prima in rettilineo a (0, +HOME_CLEAR_Y_MM)
   if (startingFromHome && !goingToHome) {
-    moveMotorsSimultaneous(homeClearStepsL - currentStepsL, homeClearStepsR - currentStepsR);
+    moveMotorsSimultaneousEx(homeClearStepsL - currentStepsL, homeClearStepsR - currentStepsR, HOME_DOCK_FREQ_HZ, false);
     currentStepsL = homeClearStepsL;
     currentStepsR = homeClearStepsR;
     moveXYWithAntiBacklash(targetStepsL, targetStepsR);
     return;
   }
 
-  // 2) Se sto tornando in home da un altro punto: mi allineo prima a (0, +HOME_CLEAR_Y_MM), poi entro dritto a (0, 0)
+  // 2) Se sto tornando in home da un altro punto: mi allineo prima a (0, +HOME_CLEAR_Y_MM),
+  //    poi entro dritto a (0, 0) PIANO (HOME_DOCK_FREQ_HZ) fermandomi subito appena scatta l'endstop G35!
   if (goingToHome && !startingFromHome) {
     moveMotorsSimultaneous(homeClearStepsL - currentStepsL, homeClearStepsR - currentStepsR);
     currentStepsL = homeClearStepsL;
     currentStepsR = homeClearStepsR;
     delay(BACKLASH_SETTLE_MS);
-    // Da (0, +HOME_CLEAR_Y_MM) a (0, 0) è già un rientro rettilineo puro nel verso anti-backlash (-L, +R)!
-    moveMotorsSimultaneous(targetStepsL - currentStepsL, targetStepsR - currentStepsR);
+    moveMotorsSimultaneousEx(targetStepsL - currentStepsL, targetStepsR - currentStepsR, HOME_DOCK_FREQ_HZ, true);
     return;
   }
 
@@ -845,6 +871,7 @@ void printHelp() {
   Serial.println("  z+10 / z-10 | z0 / z20  : movimento asse Z rel/abs (stop automatico su G34)");
   Serial.println("  zf <Hz>                 : cambia frequenza max asse Z (600..15000 Hz)");
   Serial.println("  s<deg> / servo <deg>    : muove servo pinza (0..270 deg) | soff (spegne PWM)");
+  Serial.println("  ml+5 / ml-5 | mr+5 / mr-5: test singolo motore L o R in gradi (verifica versi)");
   Serial.println("  pos / ? | help          : stampa stato completo o questo elenco");
 }
 
@@ -905,10 +932,9 @@ void setup() {
   printHelp();
   printEndstopStatus();
 
-  // Controllo iniziale endstop Z (G34)
+  // Controllo informativo endstop Z (G34): non azzera automaticamente all'avvio per evitare falsi contatti cavo!
   if (isEndstopZDebounced()) {
-    setCurrentZAsZero();
-    Serial.println("[AVVIO] Endstop Z (G34) già premuto -> HOME_Z_OK (Z = 0.00 mm).");
+    Serial.println("[AVVIO] Nota: Endstop Z (G34) risulta PREMUTO all'avvio (usa 'homez' o controlla il cavo).");
   }
 
   // Controllo iniziale endstop Homing XY (G35): se non premuto, resta in attesa del segnale!
@@ -989,6 +1015,31 @@ void loop() {
     return;
   }
 
+  // Test singolo motore L o R in gradi: ml+5 / ml-5 / mr+5 / mr-5 (utile per verificare pin e INVERT_DIR)
+  if (lower.startsWith("ml") || lower.startsWith("mr")) {
+    const bool isLeft = (lower[1] == 'l');
+    String arg = lower.substring(2);
+    arg.trim();
+    char* endPtr = nullptr;
+    const double deg = strtod(arg.c_str(), &endPtr);
+    if (arg.length() > 0 && endPtr != arg.c_str() && *endPtr == '\0' && fabs(deg) <= 45.0) {
+      const long steps = lround(deg * (isLeft ? STEPS_PER_DEG_L : STEPS_PER_DEG_R));
+      Serial.printf("[TEST %s] PIN DIR=G%d STEP=G%d (INVERT=%s) -> %+.1f deg (%ld step)\n",
+                    isLeft ? "mot_L" : "mot_R",
+                    isLeft ? DIR_PIN_L : DIR_PIN_R,
+                    isLeft ? STEP_PIN_L : STEP_PIN_R,
+                    (isLeft ? INVERT_DIR_L : INVERT_DIR_R) ? "true" : "false",
+                    deg, steps);
+      if (isLeft) {
+        moveMotorsSimultaneous(steps, 0);
+      } else {
+        moveMotorsSimultaneous(0, steps);
+      }
+      Serial.println("Test motore completato.");
+      return;
+    }
+  }
+
   // Comandi servo pinza: s135 / s 135 / servo 135 (0..270 deg) oppure soff
   bool servoOff = false;
   double servoDeg = 0.0;
@@ -1020,11 +1071,24 @@ void loop() {
   }
 
   // Comandi asse Z: z+10 / z-10 (relativo) oppure z0 / z20 (assoluto)
+  // Si fida dello zero Z calibrato (non controlla G34 durante i movimenti normali per immunità ai falsi contatti cavo)
   bool isRelativeZ = false;
   double zValMm = 0.0;
   if (parseZCommand(input, isRelativeZ, zValMm)) {
-    const double targetZMm = isRelativeZ ? (currentZMm + zValMm) : zValMm;
+    double targetZMm = isRelativeZ ? (currentZMm + zValMm) : zValMm;
     const double compZMm = zCompensationMm(currentY);
+
+    if (isHomedZ) {
+      double physZMm = targetZMm + compZMm;
+      if (physZMm < Z_SOFT_MIN_MM) {
+        targetZMm = Z_SOFT_MIN_MM - compZMm;
+        Serial.printf("[LIMITE Z] Bloccato al minimo software (%.1f mm).\n", Z_SOFT_MIN_MM);
+      } else if (physZMm > Z_SOFT_MAX_MM) {
+        targetZMm = Z_SOFT_MAX_MM - compZMm;
+        Serial.printf("[LIMITE Z] Bloccato al massimo software (%.1f mm).\n", Z_SOFT_MAX_MM);
+      }
+    }
+
     const long targetStepsZ = lround((targetZMm + compZMm) * STEPS_PER_MM_Z);
     const long deltaStepsZ = targetStepsZ - currentStepsZ;
 
@@ -1032,19 +1096,11 @@ void loop() {
                   isRelativeZ ? "rel" : "abs", zValMm, targetZMm, compZMm, deltaStepsZ);
 
     bool hitEndstopZ = false;
-    const long executedStepsZ = moveMotorZ(deltaStepsZ, true, hitEndstopZ);
+    const long executedStepsZ = moveMotorZ(deltaStepsZ, false, hitEndstopZ);
 
-    if (hitEndstopZ) {
-      currentStepsZ = 0;
-      currentZMm = -compZMm;
-      isHomedZ = true;
-      Serial.printf("[STOP] Finecorsa Z (G%d) raggiunto durante la discesa -> movimento fermato e Z fisico azzerato!\n",
-                    ENDSTOP_Z_PIN);
-    } else {
-      currentStepsZ += executedStepsZ;
-      currentZMm = targetZMm;
-      Serial.println("Arrivato Z.");
-    }
+    currentStepsZ += executedStepsZ;
+    currentZMm = targetZMm;
+    Serial.println("Arrivato Z.");
     return;
   }
 
@@ -1098,14 +1154,15 @@ void loop() {
 
   // Muove Z separatamente da L/R per evitare picchi di corrente/perdita passi con 3 motori insieme:
   // sale PRIMA di muovere XY (così non striscia) e scende DOPO aver mosso XY
+  // (non rilegge G34 durante la compensazione Z: si fida dello zero Z calibrato)
   bool hitEndstopZ = false;
   long executedStepsZ = 0;
   if (deltaStepsZ > 0) {
-    executedStepsZ = moveMotorZ(deltaStepsZ, true, hitEndstopZ);
+    executedStepsZ = moveMotorZ(deltaStepsZ, false, hitEndstopZ);
     moveXYToTarget(targetStepsL, targetStepsR, startingFromHome, goingToHome);
   } else {
     moveXYToTarget(targetStepsL, targetStepsR, startingFromHome, goingToHome);
-    executedStepsZ = moveMotorZ(deltaStepsZ, true, hitEndstopZ);
+    executedStepsZ = moveMotorZ(deltaStepsZ, false, hitEndstopZ);
   }
 
   currentX = targetX;
@@ -1114,14 +1171,7 @@ void loop() {
   currentAngleR = targetAngleR;
   currentStepsL = targetStepsL;
   currentStepsR = targetStepsR;
-  if (hitEndstopZ) {
-    currentStepsZ = 0;
-    currentZMm = -targetCompZMm;
-    isHomedZ = true;
-    Serial.printf("[STOP] Finecorsa Z (G%d) raggiunto durante la compensazione Z.\n", ENDSTOP_Z_PIN);
-  } else {
-    currentStepsZ += executedStepsZ;
-  }
+  currentStepsZ += executedStepsZ;
 
   // Se siamo rientrati in home, verifica l'endstop G35 ed eventualmente recupera piccoli giochi fino a HOME_REZERO_CREEP_DEG
   if (goingToHome) {
@@ -1131,12 +1181,14 @@ void loop() {
     } else {
       bool aborted = false;
       const long creepSteps = lround(HOME_REZERO_CREEP_DEG * STEPS_PER_DEG_L);
-      const bool hitCreep = moveSymmetricXYForHoming(creepSteps, true, HOME_XY_SLOW_FREQ_HZ, true, aborted);
+      const bool hitCreep = moveSymmetricXYForHoming(creepSteps, true, HOME_REZERO_FREQ_HZ, true, aborted);
       if (hitCreep) {
         setCurrentXYAsHome();
         Serial.println("Arrivato in Home (riallineato automaticamente su endstop G35).");
       } else {
-        Serial.println("Arrivato in Home (attenzione: endstop G35 non ancora premuto).");
+        isHomedXY = false;
+        Serial.printf("[HOME_PERSO] Endstop XY (G%d) NON premuto al rientro in Home! Riposiziona la testa su G%d (o 'homexy') per continuare.\n",
+                      ENDSTOP_XY_PIN, ENDSTOP_XY_PIN);
       }
     }
   } else {

@@ -1,75 +1,89 @@
 # ChessBotOs
 
-**End-to-end autonomous physical chess-playing robot** combining a custom 3D-printed **5-bar parallel SCARA manipulator**, **deep-learning computer vision (ResNet-18 + ArUco)**, **Stockfish chess engine**, **distributed ESP32 firmware**, and a **custom 2-layer KiCad mainboard PCB**.
+**End-to-end autonomous physical chess-playing robot** combining a custom 3D-printed **5-bar parallel SCARA manipulator**, a **dual deep-learning computer vision pipeline (`ConvNeXt-Tiny` 99.8% + `ResNet-34 CoordConv DSNT` 0.57 mm)**, **closed-loop dynamic self-calibration**, **collision-free automatic board tidying**, **distributed ESP32 firmware**, and a **custom 2-layer KiCad mainboard PCB**.
 
-![Status](https://img.shields.io/badge/Status-Work%20in%20Progress-F59E0B?style=flat-square)
-![Python](https://img.shields.io/badge/Python-3.10+-3776AB?style=flat-square&logo=python&logoColor=white)
-![PyTorch](https://img.shields.io/badge/PyTorch-ResNet--18-EE4C2C?style=flat-square&logo=pytorch&logoColor=white)
-![OpenCV](https://img.shields.io/badge/OpenCV-ArUco%20%2B%20CV-5C3EE8?style=flat-square&logo=opencv&logoColor=white)
+![Status](https://img.shields.io/badge/Status-Active%20Development-10B981?style=flat-square)
+![Python](https://img.shields.io/badge/Python-3.11+-3776AB?style=flat-square&logo=python&logoColor=white)
+![PyTorch](https://img.shields.io/badge/ConvNeXt--Tiny-99.8%25%20Val%20Acc-EE4C2C?style=flat-square&logo=pytorch&logoColor=white)
+![DSNT](https://img.shields.io/badge/ResNet--34%20DSNT-0.57%20mm%20Base%20Err-10B981?style=flat-square&logo=pytorch&logoColor=white)
+![OpenCV](https://img.shields.io/badge/OpenCV-Edge--Grid%20%2B%20ArUco-5C3EE8?style=flat-square&logo=opencv&logoColor=white)
 ![ESP32](https://img.shields.io/badge/ESP32--S3%20%2F%20ESP32-C%2B%2B%20Arduino-E7352C?style=flat-square&logo=espressif&logoColor=white)
-![KiCad](https://img.shields.io/badge/KiCad-10.0%20PCB-314CB0?style=flat-square&logo=kicad&logoColor=white)
+![KiCad](https://img.shields.io/badge/KiCad-10.0%20PCB%20v1.4-314CB0?style=flat-square&logo=kicad&logoColor=white)
 ![Blender](https://img.shields.io/badge/Blender-3D%20CAD-F5792A?style=flat-square&logo=blender&logoColor=white)
 
-> **Work in Progress:** Core subsystems (3D-printed SCARA hardware, inverse kinematics firmware, ArUco + ResNet-18 vision pipeline, and custom KiCad mainboard PCB) are built and tested; final PCB assembly and full end-to-end game orchestration are currently under active development.
-
----
-
-## Highlights
-
-- **5-Bar Parallel SCARA Kinematics:** Analytical inverse kinematics (`a = 183 mm`, `b = 230 mm`, `16T:100T` belt reduction) ported from Python (`IK.py`) to real-time ESP32 C++ (`chessbot_controller.ino`) with trapezoidal acceleration ramps, hardware endstop homing (`G34`/`G35`), and **~1.6 mm RMS positional accuracy** calibrated across 35 measured board points.
-- **2-Stage Computer Vision Pipeline:** Overhead **ESP32-S3 + OV5640** autofocus camera stream with 1:1 hardware crop, **ArUco homography** board warping (`800×800` → 64 cells), and dual **PyTorch ResNet-18** models (3-class occupancy/color + 13-class full piece classification) with Class Activation Map (CAM) interpretability.
-- **Custom 2-Layer Mainboard PCB:** Designed from scratch in **KiCad 10.0** (`100 × 100 mm`, **0 DRC errors**, **0 unconnected pads**), integrating an ESP32 38-pin controller, 3× **TMC2209** stepper drivers, triple side-by-side **MP1584EN** buck rails (5V logic/camera/clock + 6V 25 kg gripper servo + 12V cooling fan), NC hardware E-Stop cutting motor power only (`VMOT_24V`), Main Switch, and unified JST-XH connectors.
-- **3D-Printed Mechanics & Clock Console:** Full PETG + 2020 aluminum extrusion robot CAD (`ChessBot_checkpoint_4.blend`) and a dedicated touchscreen **Chess Clock Console** (`ChessBot_ClockConsole.blend`) housing an ESP32-S3 4.0" IPS capacitive display and a mechanical MX top switch.
+> **v2 Production Pipeline Live:** The full production stack now lives in `src/` — featuring markerless 8×8 edge-grid board detection, dual GPU neural networks (`ConvNeXt-Tiny` + `ResNet-34 DSNT`), exact global max-piece-count decoding, closed-loop visual auto-calibration + online post-move dynamic calibration, per-piece grasp profiles, and an automatic collision-free board reset planner.
 
 ---
 
 ## Visual Showcase
 
+### Real 32-Piece Full-Board AI Inference (`ConvNeXt-Tiny` + `ResNet-34 DSNT`)
+<p align="center">
+  <img src="docs/images/vision_pipeline_showcase.png" alt="ChessBotOs v2 Full 32-Piece Vision Inference Showcase" width="100%" />
+</p>
+
+### Neural Network Interpretability — Semantic CAMs vs. Sub-Millimeter Z=0 Base Heatmaps
+Notice how **ConvNeXt-Tiny** focuses on each piece's distinctive crown/head (preserved even on board edges thanks to the `+18 px` / `+5.7 mm` real outer pixel margin), while **ResNet-34 + CoordConv + DSNT** ignores perspective lean and locks onto the physical `Z = 0` wooden base within **0.10–0.57 mm**:
+<p align="center">
+  <img src="docs/images/convnext_dsnt_showcase.png" alt="ConvNeXt-Tiny CAMs and ResNet-34 DSNT 40x40 Base Heatmaps" width="100%" />
+</p>
+
+### System Architecture & Custom Mainboard PCB v1.4
 <table>
   <tr>
-    <td align="center" width="52%">
+    <td align="center" width="58%">
+      <img src="docs/images/neural_architecture_overview.png" alt="ChessBotOs v2 Dual Neural Vision and Closed-Loop SCARA Architecture" />
+      <br />
+      <sub><b>ChessBotOs v2 Architecture</b> — End-to-end dual-network vision, global piece-cap decoding, dynamic calibration & SCARA control loop</sub>
+    </td>
+    <td align="center" width="42%">
       <img src="docs/images/pcb_mainboard_3d.png" alt="ChessBot Mainboard v1.4 PCB 3D Render" />
       <br />
       <sub><b>Custom 2-Layer Mainboard PCB v1.4</b> (100×100 mm, KiCad 10.0 — 3× TMC2209, ESP32, 3× MP1584EN, E-Stop)</sub>
-    </td>
-    <td align="center" width="48%">
-      <img src="test/resnet18/visualizations/overview_10_pieces.png" alt="ResNet-18 Layer Activations and CAMs" />
-      <br />
-      <sub><b>ResNet-18 Piece Classifier</b> — Conv1 feature maps & Layer4 Class Activation Maps across piece classes</sub>
     </td>
   </tr>
 </table>
 
 ---
 
-## System Architecture
+## Highlights & Engineering Breakthroughs
 
-```mermaid
-flowchart LR
-    subgraph HOST["Host PC - Python / PyTorch / Stockfish"]
-        CV["ArUco Warp + ResNet-18 (3-class & 13-class)"]
-        ENG["Stockfish Engine & Game Orchestrator"]
-        CV --> ENG
-    end
+- **Markerless 8×8 Board Detection + Robot ArUco Pose Lock:** Eliminates board-corner ArUcos completely using an edge/grid corner detector (`src/vision/board_detector.py`), reserving ArUco markers strictly for the robot base (`ID 4`, `ID 5`) and cemetery (`ID 6`) plus `SolvePnP` 3D camera nadir estimation (`515 mm` camera height).
+- **Net 1 — `ConvNeXt-Tiny` 13-Class Piece Classifier (`99.8%` Val Accuracy):** Trained in PyTorch FP16 on context-padded `136×136` crops (`836×836` direct warp with `+5.7 mm` of real outer camera pixels so edge pieces never get clipped). Paired with an **exact global Minimum-Cost Flow decoder** (`decode_board_with_piece_limits`) that enforces physical chess piece-count caps (`≤ 1 K, 1 Q, 2 R, 2 B, 2 N, 8 P` per side) in `< 0.1 ms`.
+- **Net 2 — `ResNet-34 + CoordConv + DSNT` Base-Center Regressor (`0.57 mm` Mean Error):** Takes a 5-channel input (`RGB` + camera nadir parallax vector `(vx, vy)`) through a U-Net skip decoder into a `40×40` **Differentiable Spatial to Numerical Transform (Soft-Argmax)** trained with Smooth-L1 + Jensen-Shannon Divergence on 504 ground-truth labeled pieces. Eliminates tall-piece parallax error across the entire board.
+- **Closed-Loop Auto-Calibration & Online Dynamic Calibration (`autocal` + `dyncal`):**
+  - `autocal` automatically detects a single piece's square, type, and color, moves it across high-contrast squares, fits a 6-DoF **2D Affine** transform (`Marker Frame → SCARA Frame`), and plots convergence live.
+  - `dyncal` (enabled by default) runs an automatic post-move verification scan after every `move` / `reset` step and conservatively refines the calibration online (damped XY shift on moves 1–5, smooth 2D Affine blend once `≥ 6` spread moves accumulate), with strict outlier (`> 12 mm`), type-mismatch, and home-loss guards.
+- **Collision-Free Automatic Board Reset (`reset` / `riordina`):** Detects all pieces on the board, computes the exact minimum-distance assignment to the 32 starting squares (bitmask DP), schedules direct moves & chains first, automatically breaks swap/permutation cycles via central temporary parking squares, and verifies every move in closed loop.
+- **5-Bar Parallel SCARA Firmware (`src/firmware/chessbot_controller`):** Real-time ESP32 C++ inverse kinematics (`a = 183 mm`, `b = 230 mm`, `16T:100T` calibrated `6.51:1`), compact gentle anti-backlash (`1.0°` tooth seating at `2200 Hz`), gentle `G35` home docking (`2800 Hz` instant endstop stop), `a1→a8` `+3.0 mm` Z-droop compensation, and a hard `Z_SOFT_MAX_MM = 115.0 mm` safety ceiling.
+- **Custom 2-Layer Mainboard PCB (`hardware/mainboard_pcb`):** `100 × 100 mm` KiCad 10.0 board (**0 ERC / 0 DRC errors**), ESP32 38-pin, 3× **TMC2209** drivers, triple side-by-side **MP1584EN** buck rails (`5V` logic/cam/clock, `6V` 25 kg gripper servo, `12V` fan), and NC E-Stop cutting `VMOT_24V` only.
 
-    subgraph CAM["Overhead Vision Node"]
-        ESP_CAM["ESP32-S3 + OV5640 (1:1 Square Stream + AF)"]
-    end
+---
 
-    subgraph MOTION["Mainboard PCB v1.4 (24V / 12V / 6V / 5V)"]
-        ESP_MOT["ESP32 38-pin - 5-Bar SCARA IK + Z-Axis"]
-        DRV["3x TMC2209 + NEMA 17 + 25 kg Gripper Servo"]
-        ESP_MOT --> DRV
-    end
+## Neural Network Models & Performance
 
-    subgraph HMI["Clock Console (3D Printed)"]
-        CLK["ESP32-S3 4.0-inch IPS Touch + MX Button"]
-    end
+Trained checkpoints are versioned in `src/vision/models/` via **Git LFS** (run `git lfs pull` after cloning if needed).
 
-    ESP_CAM -->|HTTP / Wi-Fi| CV
-    ENG -->|Move Commands| ESP_MOT
-    ENG <-->|Clock & UX State| CLK
-```
+| Model | Architecture | Input | Dataset | Metric | GPU Latency | Checkpoint |
+| :--- | :--- | :--- | :--- | :--- | :---: | :--- |
+| **Piece Classifier (v2)** | `ConvNeXt-Tiny` + Min-Cost Flow Cap | `64 × 160×160` (`136 px` padded crop) | `datasets/v2_esp32s3` (OV5640) | **99.8% Val Acc** (13 classes) | ~10 ms (FP16) | [`best_pieces_classifier.pth`](src/vision/models/best_pieces_classifier.pth) |
+| **3D Base Regressor (v2)** | `ResNet-34` 5-ch (`RGB+CoordConv`) + U-Net + `DSNT` | `N × 160×160 × 5` | 504 exact-radius labeled bases | **0.57 mm Mean Err** (`Z = 0`) | ~4 ms (batched) | [`best_base_center_dsnt.pth`](src/vision/models/best_base_center_dsnt.pth) |
+| Legacy Classifier (v1) | `ResNet-18` (archived in `test/`) | `224×224` unpadded | v1 webcam dataset | Legacy baseline | — | `test/resnet18/models/` |
+
+---
+
+## Per-Piece Robotic Grasp Profiles & Z Safety
+
+Physically calibrated in [`src/robot/controller.py`](src/robot/controller.py) with a dual Python + ESP32 firmware ceiling at **`Z_MAX = 115 mm`** and lower release heights (`-3 mm` for short pawns, `-5 mm` for taller pieces) so every piece rests flat on the board before the jaws open (`s0`):
+
+| Piece | Pick Height (`Z_pick`) | Release Height (`Z_place`) | Gripper Close (`Servo`) | Transit Clearance (`Z_move`) |
+| :--- | :---: | :---: | :---: | :---: |
+| **Pawn** | `17 mm` | `14 mm` (`-3 mm`) | `s120` | `90 mm` |
+| **Rook** | `20 mm` | `15 mm` (`-5 mm`) | `s110` | `80 mm` |
+| **Knight** | `35 mm` | `30 mm` (`-5 mm`) | `s130` | `105 mm` |
+| **Bishop** | `22 mm` | `17 mm` (`-5 mm`) | `s120` | `90 mm` |
+| **Queen** | `30 mm` | `25 mm` (`-5 mm`) | `s110` | `105 mm` |
+| **King** | `30 mm` | `25 mm` (`-5 mm`) | `s110` | `105 mm` |
 
 ---
 
@@ -79,111 +93,107 @@ flowchart LR
 ChessBotOs/
 ├── README.md
 ├── .gitignore
-├── 3Dmodel/                                    # Blender CAD models
-│   ├── ChessBot_checkpoint_4.blend             # Full 5-bar SCARA robot assembly (2020 frame + PETG parts)
-│   └── ChessBot_ClockConsole.blend             # 3D-printable 4.0" IPS touch clock console + MX switch
+├── .gitattributes                              # Git LFS tracking for src/vision/models/*.pth
+├── src/                                        # Production ChessBotOs v2 codebase
+│   ├── run_chessbot.py                         # Main CLI launcher
+│   ├── config/
+│   │   ├── robot_calibration.json              # Active Marker -> SCARA 2D Affine calibration
+│   │   └── autocal_error_history.png           # Latest closed-loop autocal convergence plot
+│   ├── vision/
+│   │   ├── board_detector.py                   # Markerless 8x8 chessboard edge/grid detector
+│   │   ├── piece_classifier.py                 # ConvNeXt-Tiny 13-class + exact Min-Cost Flow cap decoder
+│   │   ├── center_net.py                       # ResNet-34 + CoordConv + U-Net + DSNT 40x40 Soft-Argmax
+│   │   ├── piece_locator.py                    # Unified full-board & single-piece AI + DSNT locator
+│   │   ├── collect_dataset.py                  # Fast targeted & AI-assisted supervised dataset collector
+│   │   ├── label_centers.py                    # 4x-zoom CLAHE/contrast exact-radius base center annotator
+│   │   ├── train_classifier.py                 # Stratified ConvNeXt-Tiny / EfficientNetV2 trainer (AMP FP16)
+│   │   ├── train_center_net.py                 # Physics-preserving 360° DSNT base-center trainer
+│   │   ├── generate_showcase.py                # Reproduces all neural network & architecture PNGs in docs/images/
+│   │   └── models/                             # Trained v2 checkpoints (Git LFS)
+│   │       ├── best_pieces_classifier.pth      # ConvNeXt-Tiny (99.8% val acc)
+│   │       └── best_base_center_dsnt.pth       # ResNet-34 DSNT (0.57 mm val err)
+│   ├── robot/
+│   │   ├── controller.py                       # Live vision-robot controller, autocal, dyncal & move verifier
+│   │   └── board_reset.py                      # Optimal min-distance & cycle-breaking board tidying planner
+│   └── firmware/
+│       ├── chessbot_controller/
+│       │   └── chessbot_controller.ino         # ESP32 SCARA IK, gentle homing, anti-backlash, Z<=115 mm
+│       └── esp32_cam_stream/                   # ESP32-S3 OV5640 1:1 square stream + autofocus + dual Wi-Fi
 ├── hardware/
-│   └── mainboard_pcb/                          # Custom 2-layer KiCad 10.0 Mainboard v1.4 (100x100 mm)
-│       ├── Motherboard_chessbot.kicad_pro
-│       ├── Motherboard_chessbot.kicad_sch      # Full schematic (0 ERC errors)
-│       ├── Motherboard_chessbot.kicad_pcb      # Routed 2-layer PCB (0 DRC errors, solid B.Cu GND plane)
-│       ├── ChessBot_Local.pretty/              # Custom STEP-verified MP1584EN footprint
-│       ├── ChessBot_3DModels/                  # Custom 3D WRL models (ESP32, TMC2209, MP1584EN)
-│       ├── gerbers/                            # Production-ready Gerber + Excellon drill ZIP
-│       └── ChessBot_Mainboard_v1.4_PrintCheck_1to1.pdf
-├── docs/                                       # Engineering specs, BOM & hardware guides (Italian)
-│   ├── riassunto_progetto_chessbot.md          # Complete project & mechatronics overview
-│   ├── specifiche_funzionali_chessbot.md       # Functional specs, UX flows & Fair Clock logic
-│   ├── bom_componenti_chessbot.md              # Bill of Materials aligned with CAD & PCB
-│   ├── guida_pcb_kicad_chessbot.md             # PCB design & assembly guide
-│   └── images/                                 # PCB 3D renders
-└── test/                                       # Prototype modules & validation tools
-    ├── InverseKinematic/
-    │   └── IK.py                               # Analytical 5-bar parallel SCARA inverse kinematics
-    ├── chessbot_controller/
-    │   └── chessbot_controller.ino             # ESP32 C++ SCARA + Z + Servo + Endstop firmware & serial CLI
-    ├── stepper/
-    │   └── stepper.ino                         # Stepper & microstepping bring-up test
-    ├── pinzaInput/                             # Gripper servo actuation test
-    ├── esp32_cam_stream/                       # ESP32-S3 (N16R8 + OV5640) web stream + autofocus firmware
-    ├── aruco_markers/                          # ArUco marker generator & 800x800 perspective warp
-    ├── dataset_tools/                          # Capture, 3/13-class labeling, smart collection & label review
-    ├── resnet18/                               # PyTorch ResNet-18 training, live inference & CAM visualizations
-    └── stockfish/                              # Stockfish engine integration test
+│   └── mainboard_pcb/                          # Custom 2-layer KiCad 10.0 Mainboard v1.4 (100x100 mm, Gerbers)
+├── 3Dmodel/                                    # Blender CAD (5-bar SCARA robot + 4.0" IPS touch Clock Console)
+├── docs/                                       # Engineering specs, BOM, PCB guides & showcase renders
+│   └── images/
+│       ├── vision_pipeline_showcase.png
+│       ├── convnext_dsnt_showcase.png
+│       ├── neural_architecture_overview.png
+│       └── pcb_mainboard_3d.png
+└── test/                                       # Archived v1 prototypes, IK tests, ResNet-18 & Stockfish demos
 ```
 
 ---
 
-## Subsystems & Quick Start
+## Quick Start
 
-### 1. 5-Bar SCARA Kinematics & Motion Control (`test/InverseKinematic`, `test/chessbot_controller`)
-- **Python prototype (`test/InverseKinematic/IK.py`):** Solves left/right shoulder angles `(θ_L, θ_R)` for any `(x, y)` coordinate or chess square (`a1`–`h8`), `home`, and `cemetery` discard zone.
-- **ESP32 firmware (`test/chessbot_controller/chessbot_controller.ino`):** Real-time coordinated L/R + Z-axis + gripper servo motion with trapezoidal velocity ramps, hardware endstops (`G34` = Z, `G35` = XY homing), and an interactive `115200` baud serial monitor:
-  - Homing & endstops: `homing`, `homexy`, `homez`, `endstop` / `e`, `forcehome`
-  - Squares: `a1` .. `h8` (e.g. `e4`, `a8`)
-  - Special targets: `home`, `cemetery`, direct `x,y` coordinates
-  - Z-axis: relative `z+10` / `z-10`, absolute `z0` / `z20`, speed `zf <Hz>`
-  - Gripper servo: `s<deg>` / `soff`
-  - Telemetry: `pos` or `?`
-
-### 2. ESP32-S3 Overhead Camera (`test/esp32_cam_stream`)
-Firmware for **Goouuu ESP32-S3-N16R8** with **OV5640** sensor:
-- Copy `credentials.example.h` → `credentials.h` (git-ignored) and set your Wi-Fi SSID/password. Falls back automatically to the `ESP32S3-CAM` access point (`192.168.4.1`).
-- Hardware-cropped **1:1 square resolutions** (`1500×1500`, `1024×1024`, `800×800`) and OV5640 VCM autofocus support (`ESP32_OV5640_AF`).
-
-### 3. ArUco Calibration & Dataset Pipeline (`test/aruco_markers`, `test/dataset_tools`)
-Recommended Python environment (`conda activate chess_bot` with `opencv-python`, `numpy`, `torch`, `torchvision`, `pillow`):
+### 1. Run the Vision + SCARA Controller (`src/run_chessbot.py`)
 ```powershell
-# 1. Verify ArUco perspective warp (800x800 chessboard grid)
-python test/aruco_markers/MakerIdentification.py
-
-# 2. Capture 64 cells (100x100 px) per shot (SPACE to capture, Q to quit)
-python test/dataset_tools/DatasetCollector.py
-
-# 3. Label 3-class (occupancy/color) or 13-class (piece types)
-python test/dataset_tools/DatasetLabeler.py
-python test/dataset_tools/PieceLabeler.py
-```
-Additional active-learning helpers: `SmartPieceCollector.py` (auto-filters empty squares with the 3-class model), `TargetedPieceCollector.py` (single-piece capture), and `ReviewLabels.py` (error/imbalance auditing).
-
-### 4. ResNet-18 Piece Recognition (`test/resnet18`)
-```powershell
-# Train on CUDA (3-class and 13-class)
-python test/resnet18/train_resnet18.py
-python test/resnet18/train_resnet18_pieces.py
-
-# Live camera inference
-python test/resnet18/infer_live.py
-python test/resnet18/infer_live_pieces.py
-
-# Generate Conv1..Layer4 activation & CAM visualizations
-python test/resnet18/visualize_resnet_layers.py
+conda activate chess_bot
+python src/run_chessbot.py --port COM3 --source http://<ESP32_CAM_IP>/
 ```
 
-### 5. Custom Mainboard PCB (`hardware/mainboard_pcb`)
-- **Board:** `100 × 100 mm`, 2 layers, 1 oz Cu, THT + socketed modules (production-ready for JLCPCB / PCBWay).
-- **Power rails:** 24V input (`J1`) → Main Switch (`J18`) → NC E-Stop (`J2`, cuts `VMOT_24V` only so logic stays alive) + triple side-by-side `MP1584EN` buck converters (`5.0 V` logic/camera/clock on JST-XH, `6.0 V` gripper servo, `12 V` cooling fan).
-- **Manufacturing package:** Ready-to-upload Gerber + Excellon drill archive in [`hardware/mainboard_pcb/gerbers/`](hardware/mainboard_pcb/gerbers/ChessBot_Mainboard_v1.4_PCBWay.zip) and a 1:1 A4 paper fit-check PDF in [`hardware/mainboard_pcb/`](hardware/mainboard_pcb/ChessBot_Mainboard_v1.4_PrintCheck_1to1.pdf).
+Key interactive commands inside `ChessBot>`:
+- `show` — Live dual-panel monitor: 8×8 grid + Robot ArUco `ID4/5/6` (left) & `ConvNeXt-Tiny` + `DSNT` base centers (right)
+- `scan` — Acquire 5 averaged frames & lock board/robot pose + all pieces
+- `move e2 e4` (or `move d1 cemetery`) — Full pick-and-place using the detected piece's exact profile (`Z_pick`, `Z_place`, `servo`, `Z_move`) + automatic post-move verification scan + dynamic calibration update
+- `reset dry` / `reset` (or `riordina`) — Preview or execute collision-free automatic chessboard reset to starting position
+- `autocal [tol] [max] [hand]` — Closed-loop 2D Affine self-calibration using a single piece
+- `dyncal on/off/status/reset` — Control online post-move dynamic calibration (default: `ON`)
+- `profiles` — Print per-piece heights, servo grip angles, and `Z_MAX = 115 mm` ceiling
+- `homing` / `homexy` / `homez` / `endstop` / `pos` / `help` — Direct ESP32 motion & diagnostics
+
+### 2. Flash ESP32 Firmwares (`src/firmware/`)
+- **SCARA Motor Controller (`COM3`, ESP32 38-pin):**
+  ```powershell
+  $cli = "$env:LOCALAPPDATA\Programs\Arduino IDE\resources\app\lib\backend\resources\arduino-cli.exe"
+  & $cli compile --upload -p COM3 --fqbn esp32:esp32:esp32 "src\firmware\chessbot_controller"
+  ```
+- **ESP32-S3 OV5640 Camera (`COM11`):** copy `src/firmware/esp32_cam_stream/credentials.example.h` → `credentials.h` (git-ignored) and flash with `--fqbn esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,PartitionScheme=huge_app,CDCOnBoot=default`.
+
+### 3. Dataset Collection, Training & Showcase Regeneration (`src/vision/`)
+```powershell
+# Collect targeted or AI-assisted (--ai) padded board dataset
+python -m src.vision.collect_dataset --source http://<ESP32_CAM_IP>/ --ai
+
+# Train ConvNeXt-Tiny 13-class classifier (AMP FP16 on CUDA)
+python -m src.vision.train_classifier --arch convnext_tiny --epochs 35
+
+# Annotate exact Z=0 piece base centers (4x zoom + CLAHE) and train ResNet-34 DSNT
+python -m src.vision.label_centers --target 500
+python -m src.vision.train_center_net --epochs 80
+
+# Regenerate neural network & architecture showcase PNGs in docs/images/
+python -m src.vision.generate_showcase
+```
 
 ---
 
 ## Project Status & Roadmap
 
-- [x] 3D-printed 5-bar parallel SCARA mechanical design & working physical prototype
-- [x] Analytical inverse kinematics (Python & ESP32 C++) calibrated to ~1.6 mm RMS
-- [x] ESP32-S3 OV5640 streaming + ArUco homography board extraction
-- [x] Custom dataset pipeline + trained 3-class & 13-class ResNet-18 models with CAM visualizations
-- [x] Functional specifications, BOM, and 3D-printable 4.0" IPS Clock Console CAD
-- [x] Custom 2-layer KiCad 10.0 Mainboard PCB (0 ERC/DRC errors, Gerbers ready for fabrication)
-- [ ] PCB assembly & hardware bring-up with TMC2209 silent drivers + endstop homing
-- [ ] Unified game orchestrator (`ChessBotOs` host + Stockfish + Fair Clock + auto-setup)
-- [ ] ESP32-S3 4.0" LVGL Clock Console UI & Wi-Fi telemetry
+- [x] 3D-printed 5-bar parallel SCARA mechanical design & working physical robot
+- [x] Real-time ESP32 SCARA IK firmware with gentle `G35`/`G34` homing, compact anti-backlash (`1.0°`), droop compensation & `Z_max = 115 mm` ceiling
+- [x] Markerless 8×8 edge-grid board detection + Robot ArUco `ID4/ID5` pose lock + `SolvePnP` 3D nadir
+- [x] Dual v2 deep-learning pipeline: `ConvNeXt-Tiny` (`99.8%` val acc) + global Min-Cost Flow piece-cap decoder + `ResNet-34 CoordConv DSNT` (`0.57 mm` val err)
+- [x] Closed-loop visual `autocal`, online post-move `dyncal`, per-piece grasp profiles, and collision-free `reset` board tidying
+- [x] Custom 2-layer KiCad 10.0 Mainboard PCB v1.4 (0 ERC/DRC errors, production Gerbers ready)
+- [ ] Final PCB v1.4 assembly & wiring migration
+- [ ] Full Stockfish game loop orchestration (human move detection + robot replies + captures/castling/en-passant)
+- [ ] ESP32-S3 4.0" IPS Touch Clock Console (LVGL UI + Fair Clock logic)
 
 ---
 
 ## Excluded from Git (`.gitignore`)
 
-- `credentials.h` and local secrets
+- `credentials.h` and local Wi-Fi/API secrets
 - `datasets/` (raw captured board images and CSV labels)
-- `stockfish-windows-x86-64-universal/` (local Stockfish binary > 100 MB)
-- KiCad / Blender lockfiles and auto-backups
+- `stockfish-windows-x86-64-universal/` (local Stockfish engine binary)
+- `__pycache__/`, build artifacts, and KiCad / Blender lockfiles & backups

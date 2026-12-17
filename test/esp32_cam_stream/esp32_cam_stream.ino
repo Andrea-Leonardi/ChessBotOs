@@ -16,14 +16,76 @@
 #else
 // If credentials.h does not exist, enter credentials here or leave empty
 // to automatically start the "ESP32S3-CAM" Hotspot (pass: 12345678)
-const char *ssid = "";
-const char *password = "";
+const char *ssid      = "";
+const char *password  = "";
+const char *ssid2     = "";
+const char *password2 = "";
 #endif
 
 OV5640 ov5640;
+bool usingStaMode = false;
 
 void startCameraServer();
 void setupLedFlash();
+
+bool isValidSsid(const char *s) {
+  return (s != NULL && strlen(s) > 0 && strcmp(s, "**********") != 0);
+}
+
+bool tryConnectNetwork(const char *netSsid, const char *netPass, int maxChecks) {
+  if (!isValidSsid(netSsid)) {
+    return false;
+  }
+  WiFi.disconnect(false);
+  delay(100);
+  WiFi.begin(netSsid, netPass);
+  WiFi.setSleep(false);
+  Serial.printf("Connecting to '%s'...", netSsid);
+  for (int i = 0; i < maxChecks && WiFi.status() != WL_CONNECTED; ++i) {
+    delay(500);
+    Serial.print(".");
+  }
+  if (WiFi.status() == WL_CONNECTED) {
+    Serial.println("\nWiFi connected successfully!");
+    Serial.printf("Open in browser: http://%s\n", WiFi.localIP().toString().c_str());
+    return true;
+  }
+  Serial.println(" failed.");
+  return false;
+}
+
+bool connectCyclingKnownNetworks(int rounds) {
+  const char *ssids[2] = {ssid, ssid2};
+  const char *passes[2] = {password, password2};
+
+  WiFi.mode(WIFI_STA);
+
+  // Quick scan first so if one of the two networks is already visible we connect immediately
+  int n = WiFi.scanNetworks(false, false);
+  for (int idx = 0; idx < 2; ++idx) {
+    if (!isValidSsid(ssids[idx])) continue;
+    for (int i = 0; i < n; ++i) {
+      if (WiFi.SSID(i) == ssids[idx]) {
+        Serial.printf("Found '%s' in Wi-Fi scan.\n", ssids[idx]);
+        if (tryConnectNetwork(ssids[idx], passes[idx], 20)) {
+          WiFi.scanDelete();
+          return true;
+        }
+      }
+    }
+  }
+  WiFi.scanDelete();
+
+  // Cycle between Wi-Fi 1 and Wi-Fi 2
+  for (int r = 0; r < rounds; ++r) {
+    for (int idx = 0; idx < 2; ++idx) {
+      if (tryConnectNetwork(ssids[idx], passes[idx], 16)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
 
 void setup() {
   Serial.begin(115200);
@@ -130,26 +192,11 @@ void setup() {
   setupLedFlash();
 #endif
 
-  bool connected = false;
-  if (ssid != NULL && strlen(ssid) > 0 && strcmp(ssid, "**********") != 0) {
-    WiFi.mode(WIFI_STA);
-    WiFi.begin(ssid, password);
-    WiFi.setSleep(false);
-    Serial.printf("Connecting to '%s'...", ssid);
-    for (int i = 0; i < 20 && WiFi.status() != WL_CONNECTED; ++i) {
-      delay(500);
-      Serial.print(".");
-    }
-    if (WiFi.status() == WL_CONNECTED) {
-      connected = true;
-      Serial.println("\nWiFi connected successfully!");
-      Serial.printf("Open in browser: http://%s\n", WiFi.localIP().toString().c_str());
-    } else {
-      Serial.println("\nConnection failed. Starting Wi-Fi Hotspot...");
-    }
-  }
+  bool connected = connectCyclingKnownNetworks(2);
+  usingStaMode = connected;
 
   if (!connected) {
+    Serial.println("No known Wi-Fi connected. Starting Wi-Fi Hotspot...");
     WiFi.mode(WIFI_AP);
     WiFi.softAP("ESP32S3-CAM", "12345678");
     Serial.println("\n========================================");
@@ -175,6 +222,10 @@ void setup() {
 }
 
 void loop() {
-  // Do nothing. Everything is done in another task by the web server
-  delay(10000);
+  // Se la connessione Wi-Fi cade, ricicla automaticamente tra le due reti salvate
+  if (usingStaMode && WiFi.status() != WL_CONNECTED) {
+    Serial.println("WiFi lost! Cycling between known networks...");
+    connectCyclingKnownNetworks(1);
+  }
+  delay(5000);
 }
