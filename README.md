@@ -8,7 +8,7 @@
 ![DSNT](https://img.shields.io/badge/ResNet--34%20DSNT-0.57%20mm%20Base%20Err-10B981?style=flat-square&logo=pytorch&logoColor=white)
 ![OpenCV](https://img.shields.io/badge/OpenCV-Edge--Grid%20%2B%20ArUco-5C3EE8?style=flat-square&logo=opencv&logoColor=white)
 ![ESP32](https://img.shields.io/badge/ESP32--S3%20%2F%20ESP32-C%2B%2B%20Arduino-E7352C?style=flat-square&logo=espressif&logoColor=white)
-![KiCad](https://img.shields.io/badge/KiCad-10.0%20PCB%20v1.4-314CB0?style=flat-square&logo=kicad&logoColor=white)
+![KiCad](https://img.shields.io/badge/KiCad-10.0%20PCB%20v1.5-314CB0?style=flat-square&logo=kicad&logoColor=white)
 ![Blender](https://img.shields.io/badge/Blender-3D%20CAD-F5792A?style=flat-square&logo=blender&logoColor=white)
 
 > **v2 Production Pipeline Live:** The full production stack now lives in `src/` — featuring markerless 8×8 edge-grid board detection, dual GPU neural networks (`ConvNeXt-Tiny` + `ResNet-34 DSNT`), exact global max-piece-count decoding, closed-loop visual auto-calibration + online post-move dynamic calibration, per-piece grasp profiles, and an automatic collision-free board reset planner.
@@ -28,7 +28,7 @@ Notice how **ConvNeXt-Tiny** focuses on each piece's distinctive crown/head (pre
   <img src="docs/images/convnext_dsnt_showcase.png" alt="ConvNeXt-Tiny CAMs and ResNet-34 DSNT 40x40 Base Heatmaps" width="100%" />
 </p>
 
-### System Architecture & Custom Mainboard PCB v1.4
+### System Architecture & Custom Mainboard PCB v1.5
 <table>
   <tr>
     <td align="center" width="58%">
@@ -37,9 +37,9 @@ Notice how **ConvNeXt-Tiny** focuses on each piece's distinctive crown/head (pre
       <sub><b>ChessBotOs v2 Architecture</b> — End-to-end dual-network vision, global piece-cap decoding, dynamic calibration & SCARA control loop</sub>
     </td>
     <td align="center" width="42%">
-      <img src="docs/images/pcb_mainboard_3d.png" alt="ChessBot Mainboard v1.4 PCB 3D Render" />
+      <img src="docs/images/pcb_mainboard_3d.png" alt="ChessBot Mainboard v1.5 PCB 3D Render" />
       <br />
-      <sub><b>Custom 2-Layer Mainboard PCB v1.4</b> (100×100 mm, KiCad 10.0 — 3× TMC2209, ESP32, 3× MP1584EN, E-Stop)</sub>
+      <sub><b>Custom 2-Layer Mainboard PCB v1.5</b> (100×100 mm, KiCad 10.0 — 3× TMC2209, ESP32, 3× MP1584EN, Wrist-Cam 5V, E-Stop)</sub>
     </td>
   </tr>
 </table>
@@ -56,7 +56,7 @@ Notice how **ConvNeXt-Tiny** focuses on each piece's distinctive crown/head (pre
   - `dyncal` (enabled by default) runs an automatic post-move verification scan after every `move` / `reset` step and conservatively refines the calibration online (damped XY shift on moves 1–5, smooth 2D Affine blend once `≥ 6` spread moves accumulate), with strict outlier (`> 12 mm`), type-mismatch, and home-loss guards.
 - **Collision-Free Automatic Board Reset (`reset` / `riordina`):** Detects all pieces on the board, computes the exact minimum-distance assignment to the 32 starting squares (bitmask DP), schedules direct moves & chains first, automatically breaks swap/permutation cycles via central temporary parking squares, and verifies every move in closed loop.
 - **5-Bar Parallel SCARA Firmware (`src/firmware/chessbot_controller`):** Real-time ESP32 C++ inverse kinematics (`a = 183 mm`, `b = 230 mm`, `16T:100T` calibrated `6.51:1`), compact gentle anti-backlash (`1.0°` tooth seating at `2200 Hz`), gentle `G35` home docking (`2800 Hz` instant endstop stop), `a1→a8` `+3.0 mm` Z-droop compensation, and a hard `Z_SOFT_MAX_MM = 115.0 mm` safety ceiling.
-- **Custom 2-Layer Mainboard PCB (`hardware/mainboard_pcb`):** `100 × 100 mm` KiCad 10.0 board (**0 ERC / 0 DRC errors**), ESP32 38-pin, 3× **TMC2209** drivers, triple side-by-side **MP1584EN** buck rails (`5V` logic/cam/clock, `6V` 25 kg gripper servo, `12V` fan), and NC E-Stop cutting `VMOT_24V` only.
+- **Custom 2-Layer Mainboard PCB v1.5 (`hardware/mainboard_pcb`):** `100 × 100 mm` KiCad 10.0 board (**0 ERC / 0 DRC errors**), ESP32 38-pin, 3× **TMC2209** drivers, triple side-by-side **MP1584EN** buck rails (`5V` logic/overhead cam/wrist cam `J20`/clock, `6V` 25 kg gripper servo + cam fan `J19`, `12V` main fan `J17`), and NC E-Stop cutting `VMOT_24V` only.
 
 ---
 
@@ -120,7 +120,7 @@ ChessBotOs/
 │       │   └── chessbot_controller.ino         # ESP32 SCARA IK, gentle homing, anti-backlash, Z<=115 mm
 │       └── esp32_cam_stream/                   # ESP32-S3 OV5640 1:1 square stream + autofocus + dual Wi-Fi
 ├── hardware/
-│   └── mainboard_pcb/                          # Custom 2-layer KiCad 10.0 Mainboard v1.4 (100x100 mm, Gerbers)
+│   └── mainboard_pcb/                          # Custom 2-layer KiCad 10.0 Mainboard v1.5 (100x100 mm, Gerbers)
 ├── 3Dmodel/                                    # Blender CAD (5-bar SCARA robot + 4.0" IPS touch Clock Console)
 ├── docs/                                       # Engineering specs, BOM, PCB guides & showcase renders
 │   └── images/
@@ -184,8 +184,8 @@ python -m src.vision.generate_showcase
 - [x] Markerless 8×8 edge-grid board detection + Robot ArUco `ID4/ID5` pose lock + `SolvePnP` 3D nadir
 - [x] Dual v2 deep-learning pipeline: `ConvNeXt-Tiny` (`99.8%` val acc) + global Min-Cost Flow piece-cap decoder + `ResNet-34 CoordConv DSNT` (`0.57 mm` val err)
 - [x] Closed-loop visual `autocal`, online post-move `dyncal`, per-piece grasp profiles, and collision-free `reset` board tidying
-- [x] Custom 2-layer KiCad 10.0 Mainboard PCB v1.4 (0 ERC/DRC errors, production Gerbers ready)
-- [ ] Final PCB v1.4 assembly & wiring migration
+- [x] Custom 2-layer KiCad 10.0 Mainboard PCB v1.5 (0 ERC/DRC errors, J20 Wrist-Cam 5V, production Gerbers ready)
+- [ ] Final PCB v1.5 assembly & wiring migration
 - [ ] Full Stockfish game loop orchestration (human move detection + robot replies + captures/castling/en-passant)
 - [ ] ESP32-S3 4.0" IPS Touch Clock Console (LVGL UI + Fair Clock logic)
 
