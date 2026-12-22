@@ -1,6 +1,7 @@
-# Private credentials and secrets
+# Private credentials, secrets & local LAN device cache
 credentials.h
 secrets.h
+last_devices.json
 *.secret
 *.env
 *.local

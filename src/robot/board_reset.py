@@ -141,41 +141,53 @@ def _pick_temp_parking_square(
 def plan_board_reset(
     detected_board: dict[str, str],
     move_surplus_to_cemetery: bool = False,
+    target_position: dict[str, str] | None = None,
 ) -> dict:
-    """Compute a complete, collision-free move plan to restore STANDARD_START_POSITION.
+    """Compute a complete, collision-free move plan to restore a target board layout.
 
     Args:
         detected_board: dict mapping square ('a1'..'h8') -> piece label ('white_pawn', ...).
-        move_surplus_to_cemetery: if True, schedule extra pieces beyond standard counts
+        move_surplus_to_cemetery: if True, schedule extra pieces beyond target counts
                                   (e.g. a 2nd queen) to be moved to 'cemetery'.
+        target_position: optional dict mapping square -> piece label. Defaults to
+                         STANDARD_START_POSITION (White on ranks 1-2, Black on ranks 7-8).
+                         Pass a 180-degree rotated map when Robot plays Black on ranks 1-2.
 
     Returns:
         dict with keys:
           - 'moves': list of step dicts:
                 {'src': sq, 'dst': sq_or_cemetery, 'piece': label, 'reason': str}
           - 'already_placed': list of (sq, label)
-          - 'missing': dict[label, int]  (pieces not currently on the board vs standard 32)
-          - 'surplus': list of (sq, label) (extra pieces beyond standard counts)
+          - 'missing': dict[label, int]  (pieces not currently on the board vs target)
+          - 'surplus': list of (sq, label) (extra pieces beyond target counts)
           - 'cycles_broken': int
     """
+    tgt_pos = target_position if target_position is not None else STANDARD_START_POSITION
+    targets_by_piece: dict[str, list[str]] = {}
+    for _sq, _lbl in tgt_pos.items():
+        targets_by_piece.setdefault(_lbl, []).append(_sq.lower())
+
+    valid_labels = set(TARGETS_BY_PIECE.keys()) | set(targets_by_piece.keys())
+
     # Normalize input and ignore unknown/empty labels
     board: dict[str, str] = {
         sq.lower(): lbl
         for sq, lbl in detected_board.items()
-        if sq.lower() in ALL_SQUARES and lbl in TARGETS_BY_PIECE
+        if sq.lower() in ALL_SQUARES and lbl in valid_labels
     }
 
-    # 1. Assign every detected piece to its optimal starting square (or mark as already placed / surplus)
+    # 1. Assign every detected piece to its optimal target square (or mark as already placed / surplus)
     already_placed: list[tuple[str, str]] = []
     desired_target: dict[str, str] = {}  # current_sq -> final_target_sq
     surplus: list[tuple[str, str]] = []
     missing: dict[str, int] = {}
 
-    for piece_lbl, target_slots in TARGETS_BY_PIECE.items():
+    for piece_lbl in sorted(valid_labels):
+        target_slots = targets_by_piece.get(piece_lbl, [])
         present_sqs = sorted(sq for sq, lbl in board.items() if lbl == piece_lbl)
         target_set = set(target_slots)
 
-        # Keep pieces that are already sitting on one of their own valid starting squares
+        # Keep pieces that are already sitting on one of their own valid target squares
         fixed_sqs = [sq for sq in present_sqs if sq in target_set]
         for sq in fixed_sqs:
             already_placed.append((sq, piece_lbl))

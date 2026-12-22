@@ -76,6 +76,12 @@ DEFAULT_CALIB = {
 Z_MIN_MM = 0.0
 Z_MAX_MM = 115.0  # Upper physical ceiling (prevents top-rail collision)
 
+# Automatic Cemetery position in Board Frame: 50 mm (5 cm) to the right (+X) of square h4 center
+# h4 center = ((7 - 3.5) * 31.75, (3 - 3.5) * 31.75) = (+111.125, -15.875) mm -> (+161.125, -15.875) mm
+CEMETERY_BOARD_XY = np.array([(7.0 - 3.5) * SQUARE_MM + 50.0, (3.0 - 3.5) * SQUARE_MM], dtype=np.float64)
+# Firmware fallback cemetery XY (mm in Robot Frame, only if h4+50mm ever exceeds IK reach)
+DEFAULT_CEMETERY_ROBOT_XY = np.array([176.0, 152.3], dtype=np.float64)
+
 # Common gripper servo open angle and mechanical settle time
 SERVO_OPEN_DEG = 0.0
 SERVO_WAIT_S   = 0.50
@@ -332,7 +338,7 @@ def project_and_correct(
 
 
 def detect_board_pose(frame: np.ndarray, cal: dict) -> dict | None:
-    """Detect 8x8 chessboard via Edge/Grid recognition + robot base ArUco ID 4,5 (+ optional cemetery ID 6)."""
+    """Detect 8x8 chessboard via Edge/Grid recognition + robot base ArUco ID 4,5."""
     h, w = frame.shape[:2]
     corners, ids, _ = DETECTOR.detectMarkers(frame)
     if ids is None:
@@ -360,10 +366,6 @@ def detect_board_pose(frame: np.ndarray, cal: dict) -> dict | None:
     theta_rad = math.atan2(vec[1], vec[0])
     dist_45 = float(np.linalg.norm(vec))
 
-    p6 = None
-    if 6 in marker_map:
-        p6 = project_and_correct(H, marker_map[6].mean(axis=0), cal["cemetery_marker_z_mm"], cam_center)
-
     warped, warped_padded = warp_board_with_margin(frame, src_pts, pad_px=DEFAULT_CROP_PAD_PX)
 
     return {
@@ -372,7 +374,7 @@ def detect_board_pose(frame: np.ndarray, cal: dict) -> dict | None:
         "mid_b": mid,
         "theta_b_rad": theta_rad,
         "dist_45_mm": dist_45,
-        "cemetery_b": p6,
+        "cemetery_b": CEMETERY_BOARD_XY.copy(),
         "cam_center": cam_center,
         "warped_board": warped,
         "warped_padded": warped_padded,
@@ -1474,7 +1476,6 @@ def scan_average_pose(
     mid = (p4 + p5) / 2.0
     vec = p5 - p4
     theta_rad = math.atan2(vec[1], vec[0])
-    p6 = np.median(p6_list, axis=0) if p6_list else None
     cam = np.median(cam_list, axis=0) if cam_list else None
 
     # Convert camera 3D nadir (Cx, Cy in Board mm) to warped 800x800 pixel coordinates
@@ -1497,7 +1498,7 @@ def scan_average_pose(
         "mid_b": mid,
         "theta_b_rad": theta_rad,
         "dist_45_mm": float(np.linalg.norm(vec)),
-        "cemetery_b": p6,
+        "cemetery_b": CEMETERY_BOARD_XY.copy(),
         "cam_center": cam,
         "cam_nadir_uv": cam_nadir_uv,
         "pieces": pieces,
@@ -1558,10 +1559,9 @@ def build_aruco_debug_view(
     labels = {
         4: ("ID4 RobL", (255, 220, 0)),
         5: ("ID5 RobR", (255, 220, 0)),
-        6: ("ID6 Cem",  (230, 80, 230)),
     }
 
-    # Draw robot & cemetery ArUco markers (ID 4, 5, 6) directly on raw camera frame
+    # Draw robot base ArUco markers (ID 4, 5) directly on raw camera frame
     for mid, pts in marker_map.items():
         if mid not in labels:
             continue
@@ -1618,7 +1618,6 @@ def build_aruco_debug_view(
         (b_lbl, board_ok),
         (f"4:RobL {'OK' if 4 in marker_map else 'NO'}", 4 in marker_map),
         (f"5:RobR {'OK' if 5 in marker_map else 'NO'}", 5 in marker_map),
-        (f"6:Cem {'OK' if 6 in marker_map else 'NO'}", 6 in marker_map),
     ]
 
     gap = 8
@@ -1943,11 +1942,9 @@ def execute_piece_move(
         print(f"[MOVE ERR] Casella di partenza non valida: '{src_sq}'")
         return False, False, None
 
+    pt_b_dst: np.ndarray | None = None
     if dst_sq == "cemetery":
-        if pose.get("cemetery_b") is None:
-            print("[MOVE ERR] Cemetery ID6 non rilevato nell'ultima scansione.")
-            return False, False, None
-        pt_b_dst = pose["cemetery_b"]
+        pt_b_dst = CEMETERY_BOARD_XY.copy()
     else:
         pt_b_dst = square_to_board_mm(dst_sq)
         if pt_b_dst is None:
@@ -1993,6 +1990,12 @@ def execute_piece_move(
 
     # 3) Carry piece to destination, descend 5 mm lower (z_place) so piece rests solidly before release, then clear up
     resp_place = robot.move_xy(float(place_r[0]), float(place_r[1]))
+    if dst_sq == "cemetery" and any(l.startswith(("Errore", "[BLOCCATO]")) for l in resp_place):
+        # If ID6 marker sits slightly beyond SCARA IK reach, fall back to firmware's reachable cemetery XY!
+        fb = DEFAULT_CEMETERY_ROBOT_XY
+        print(f"[MOVE WARN] ID6 ({place_r[0]:+.1f}, {place_r[1]:+.1f}) fuori portata IK -> ripiego su cimitero default ({fb[0]:+.1f}, {fb[1]:+.1f}) mm!")
+        place_r = fb.copy()
+        resp_place = robot.move_xy(float(place_r[0]), float(place_r[1]))
     if any(l.startswith(("Errore", "[BLOCCATO]")) for l in resp_place):
         print(f"[MOVE ERR] Destinazione {dst_sq.upper()} fuori portata -> riporto il pezzo su {src_sq.upper()}!")
         robot.move_xy(float(pick_r[0]), float(pick_r[1]))
@@ -2293,11 +2296,8 @@ def print_pose_summary(pose: dict, cal: dict) -> None:
     print(f"  Board detector   : {pose.get('board_method', 'EDGE')} ({pose.get('samples', 1)} samples)")
     print(f"  ID4->ID5 dist    : {pose['dist_45_mm']:.2f} mm | angle: {ang_deg:+.2f} deg")
     print(f"  ID4-ID5 midpoint : ({pose['mid_b'][0]:+.2f}, {pose['mid_b'][1]:+.2f}) mm (Board Frame)")
-    if pose["cemetery_b"] is not None:
-        cem_r = board_to_robot_mm(pose["cemetery_b"], pose, cal)
-        print(f"  Cemetery ID6     : Board=({pose['cemetery_b'][0]:+.1f}, {pose['cemetery_b'][1]:+.1f}) -> Robot=({cem_r[0]:+.1f}, {cem_r[1]:+.1f}) mm")
-    else:
-        print("  Cemetery ID6     : not visible")
+    cem_r = board_to_robot_mm(CEMETERY_BOARD_XY, pose, cal)
+    print(f"  Cemetery (h4+5cm): Board=({CEMETERY_BOARD_XY[0]:+.1f}, {CEMETERY_BOARD_XY[1]:+.1f}) -> Robot=({cem_r[0]:+.1f}, {cem_r[1]:+.1f}) mm")
     if cal.get("homography_m2r") is not None:
         print("  Calibration mode : 4-POINT HOMOGRAPHY (Marker Frame -> SCARA Frame, active!)")
     else:
@@ -2340,37 +2340,108 @@ def print_help() -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="ChessBot Edge-Grid + Robot-ArUco SCARA controller")
-    parser.add_argument("--source", default="http://192.168.1.79/", help="ESP32-CAM IP/URL or webcam index")
+    parser.add_argument("--source", default="auto", help="ESP32-CAM IP/URL, 'auto' (LAN auto-discover, default), webcam index, or 'none'")
     parser.add_argument("--res", type=int, default=1024, help="ESP32-CAM square resolution at startup (default 1024, 0 to skip)")
     parser.add_argument("--port", default="COM3", help="ESP32 motor controller serial port")
     parser.add_argument("--baud", type=int, default=115200, help="Serial baud rate")
-    parser.add_argument("--dry-run", action="store_true", help="Compute coordinates without opening serial port")
+    parser.add_argument("--console", default="", help="ESP32-S3 Clock Console: 'auto' (LAN Wi-Fi), URL (http://.../), or Serial (COM8)")
+    parser.add_argument("--dry-run", action="store_true", help="Compute coordinates without opening motor serial port")
     args = parser.parse_args()
 
+    # Resolve 'auto' camera and/or clock console via fast LAN auto-discovery (< 1 s)
+    want_cam_auto = (args.source.strip().lower() == "auto")
+    want_con_auto = (args.console.strip().lower() == "auto")
+    if want_cam_auto or want_con_auto:
+        from src.robot.network_discovery import discover_chessbot_devices
+        discovered = discover_chessbot_devices(want_camera=want_cam_auto, want_console=want_con_auto)
+        if want_cam_auto:
+            if "camera" in discovered:
+                args.source = discovered["camera"]
+                print(f"[DISCOVER] ESP32-S3-CAM trovata automaticamente: {args.source}")
+            else:
+                print("[DISCOVER WARN] ESP32-S3-CAM non trovata in rete locale! Passa --source http://<IP>/ oppure --source none.")
+                args.source = "none" if args.console else ""
+        if want_con_auto:
+            if "console" in discovered:
+                args.console = discovered["console"]
+                print(f"[DISCOVER] Clock Console trovata automaticamente: {args.console}")
+            else:
+                print("[DISCOVER WARN] Clock Console non trovata via Wi-Fi! Passa --console COM8 oppure --console http://<IP>/.")
+                args.console = ""
+
     cal = load_calibration()
-    configure_esp32_square_resolution(args.source, args.res)
-    grabber = CameraGrabber(args.source)
-    if not grabber.start():
-        return
+    grabber = None
+    if args.source.strip().lower() not in ("", "none", "off"):
+        configure_esp32_square_resolution(args.source, args.res)
+        grabber = CameraGrabber(args.source)
+        if not grabber.start():
+            if not args.console:
+                return
+            print("[WARN] Camera unavailable — continuing in Console-only mode (Homing & Gripper tests still work!).")
+            grabber = None
 
     try:
         robot = RobotSerial(args.port, args.baud, dry_run=args.dry_run)
     except Exception as exc:
         print(f"[ERR] Could not open {args.port}: {exc}")
         print("      Close Arduino IDE Serial Monitor and try again (or use --dry-run).")
-        grabber.stop()
+        if grabber is not None:
+            grabber.stop()
         return
 
-    print("Waiting for camera & scanning (Edge/Grid 8x8 + Robot ArUco ID 4..5, keep arm in home)...")
-    pose = scan_average_pose(grabber, cal, n_samples=5, timeout_s=12.0)
-    if pose is not None:
-        print_pose_summary(pose, cal)
-    else:
-        print("[WARN] Could not lock board 8x8 + robot markers (ID 4, 5). Type 'show' to inspect or 'scan' to retry.")
+    pose = None
+    if grabber is not None:
+        print("Waiting for camera & scanning (Edge/Grid 8x8 + Robot ArUco ID 4..5, keep arm in home)...")
+        pose = scan_average_pose(grabber, cal, n_samples=5, timeout_s=12.0)
+        if pose is not None:
+            print_pose_summary(pose, cal)
+        else:
+            print("[WARN] Could not lock board 8x8 + robot markers (ID 4, 5). Type 'show' to inspect or 'scan' to retry.")
 
     cal_pts: dict[str, tuple[np.ndarray, np.ndarray]] = {}
     auto_center = False
     dyncal = DynamicCalibrator(enabled=True)
+
+    # Live Clock Console Mode (--console COM8 or --console http://<IP>/)
+    if args.console.strip():
+        import sys as _sys
+        from src.robot.console_bridge import ConsoleBridge
+        from src.robot.game_orchestrator import ChessBotOrchestrator
+
+        console = ConsoleBridge(args.console.strip(), baud=args.baud)
+        if not console.start():
+            robot.close()
+            if grabber is not None:
+                grabber.stop()
+            return
+
+        orch = ChessBotOrchestrator(
+            console=console,
+            grabber=grabber,
+            robot=robot,
+            cal=cal,
+            dyncal=dyncal,
+            controller_mod=_sys.modules[__name__],
+            initial_pose=pose,
+        )
+        print("\n=== CHESSBOT CONSOLE MODE ATTIVA ===")
+        print(f"  Schermo collegato su: {args.console.strip()}")
+        print("  Tutti i pulsanti dello schermo (Nuova Partita, Sistema Scacchiera, Puzzle, Calibrazione) sono ATTIVI!")
+        print("  Premi Ctrl+C sul terminale per uscire.\n")
+        try:
+            while True:
+                ev = console.get_event(timeout=0.15)
+                if ev is not None:
+                    orch.handle_event(ev)
+        except KeyboardInterrupt:
+            print("\nExiting Console Mode...")
+        finally:
+            orch.close()
+            console.stop()
+            robot.close()
+            if grabber is not None:
+                grabber.stop()
+        return
 
     print_help()
 
@@ -2414,11 +2485,11 @@ def main() -> None:
                 continue
 
             if low == "cemetery":
-                if pose is None or pose["cemetery_b"] is None:
-                    print("[WARN] Cemetery ID6 not locked. Run 'scan' with ID6 visible.")
+                if pose is None:
+                    print("[WARN] Board pose not locked. Run 'scan'.")
                     continue
-                target_r = board_to_robot_mm(pose["cemetery_b"], pose, cal)
-                print(f"-> Cemetery (ArUco ID6) => Robot XY: ({target_r[0]:.2f}, {target_r[1]:.2f}) mm")
+                target_r = board_to_robot_mm(CEMETERY_BOARD_XY, pose, cal)
+                print(f"-> Cemetery (h4 + 50 mm) => Robot XY: ({target_r[0]:.2f}, {target_r[1]:.2f}) mm")
                 robot.move_xy(float(target_r[0]), float(target_r[1]))
                 continue
 
@@ -2567,7 +2638,7 @@ def main() -> None:
                     print(
                         f"  [VISION LIVE] Scacchiera: {b_txt} | "
                         f"Robot ArUco (4,5): {'OK' if not rob_missing else f'MANCANTI {rob_missing}'} | "
-                        f"Cemetery (6): {'OK' if 6 in detected_map else 'NO'}"
+                        f"Cemetery: auto (h4 + 5cm)"
                     )
 
                     # Run live 13-class piece recognition + base center estimation directly on this fresh frame!
@@ -2776,7 +2847,8 @@ def main() -> None:
         print("\nExiting...")
     finally:
         robot.close()
-        grabber.stop()
+        if grabber is not None:
+            grabber.stop()
 
 
 if __name__ == "__main__":

@@ -48,7 +48,9 @@ Notice how **ConvNeXt-Tiny** focuses on each piece's distinctive crown/head (pre
 
 ## Highlights & Engineering Breakthroughs
 
-- **Markerless 8×8 Board Detection + Robot ArUco Pose Lock:** Eliminates board-corner ArUcos completely using an edge/grid corner detector (`src/vision/board_detector.py`), reserving ArUco markers strictly for the robot base (`ID 4`, `ID 5`) and cemetery (`ID 6`) plus `SolvePnP` 3D camera nadir estimation (`515 mm` camera height).
+- **Markerless 8×8 Board Detection + Robot ArUco Pose Lock:** Eliminates both board-corner and cemetery ArUcos completely using an edge/grid detector (`src/vision/board_detector.py`) with 4-corner-per-square checkerboard parity, `±2` square integer-shift search, and a hard `ID4/ID5` outside-grid guard so 32-piece occlusion never shifts the lattice. ArUco markers are used strictly on the robot base (`ID 4`, `ID 5`) plus `SolvePnP` 3D camera nadir estimation (`515 mm` height), while the cemetery is placed automatically **5 cm to the right of `h4`** (`Board (+161.1, -15.9) mm`).
+- **ESP32-S3 4.0" IPS Touch Clock Console (`src/firmware/clock_console`):** Full standalone HMI on the diymore/Guition `ES3C40P` (ST7796S 480×320 + FT6336U touch + ES8311/FM8002E I2S audio + optional MX top switch on `GPIO 21`), communicating over **dual USB Serial & Wi-Fi HTTP** (`WIFI_PS_NONE`, ~20 ms latency). Features **Fair Clock** (pauses during SCARA motion), **New Game**, **Continue Game** (reconstructs any interrupted board directly from live camera scan), **Pre-Game Board Check** (`Sistema il Robot` vs `Li sistemo io` + `Controlla Scacchiera`), **Live In-Game Calibration Trim (`CAL`)** for `±0.5 / ±2 mm` Y/X nudges, and a **Bambu-Lab-style Concentric XY/Z/Home Jog Wheel** with individual `L/R` motor direction tests.
+- **Full Stockfish Game Orchestrator & LAN Auto-Discovery (`src/robot/game_orchestrator.py`, `console_bridge.py`, `network_discovery.py`):** Zero-config `--source auto --console auto` discovery, ELO 600–3000 Stockfish control, vision-inferred human moves, captures, castling, en passant, promotions, hints, and automatic flipped-board support so the robot always plays from its own side (ranks `1–2`).
 - **Net 1 — `ConvNeXt-Tiny` 13-Class Piece Classifier (`99.8%` Val Accuracy):** Trained in PyTorch FP16 on context-padded `136×136` crops (`836×836` direct warp with `+5.7 mm` of real outer camera pixels so edge pieces never get clipped). Paired with an **exact global Minimum-Cost Flow decoder** (`decode_board_with_piece_limits`) that enforces physical chess piece-count caps (`≤ 1 K, 1 Q, 2 R, 2 B, 2 N, 8 P` per side) in `< 0.1 ms`.
 - **Net 2 — `ResNet-34 + CoordConv + DSNT` Base-Center Regressor (`0.57 mm` Mean Error):** Takes a 5-channel input (`RGB` + camera nadir parallax vector `(vx, vy)`) through a U-Net skip decoder into a `40×40` **Differentiable Spatial to Numerical Transform (Soft-Argmax)** trained with Smooth-L1 + Jensen-Shannon Divergence on 504 ground-truth labeled pieces. Eliminates tall-piece parallax error across the entire board.
 - **Closed-Loop Auto-Calibration & Online Dynamic Calibration (`autocal` + `dyncal`):**
@@ -114,10 +116,16 @@ ChessBotOs/
 │   │       └── best_base_center_dsnt.pth       # ResNet-34 DSNT (0.57 mm val err)
 │   ├── robot/
 │   │   ├── controller.py                       # Live vision-robot controller, autocal, dyncal & move verifier
-│   │   └── board_reset.py                      # Optimal min-distance & cycle-breaking board tidying planner
+│   │   ├── game_orchestrator.py                # Full Stockfish + Vision + Console chess orchestrator (New/Continue/Trim/Jog)
+│   │   ├── console_bridge.py                   # Thread-safe dual USB Serial + Wi-Fi HTTP Clock Console bridge
+│   │   ├── network_discovery.py                # Fast parallel LAN auto-discovery for ESP32-CAM & Clock Console
+│   │   └── board_reset.py                      # Optimal min-distance & cycle-breaking board tidying planner (standard & 180° flipped)
 │   └── firmware/
 │       ├── chessbot_controller/
 │       │   └── chessbot_controller.ino         # ESP32 SCARA IK, gentle homing, anti-backlash, Z<=115 mm
+│       ├── clock_console/
+│       │   ├── clock_console.ino               # ESP32-S3 4.0" IPS Touch HMI, Fair Clock, Bambu Jog, Live Trim & Wi-Fi HTTP API
+│       │   └── credentials.example.h           # Dual-SSID Wi-Fi template (copy to git-ignored credentials.h)
 │       └── esp32_cam_stream/                   # ESP32-S3 OV5640 1:1 square stream + autofocus + dual Wi-Fi
 ├── hardware/
 │   └── mainboard_pcb/                          # Custom 2-layer KiCad 10.0 Mainboard v1.5 (100x100 mm, Gerbers)
@@ -135,16 +143,24 @@ ChessBotOs/
 
 ## Quick Start
 
-### 1. Run the Vision + SCARA Controller (`src/run_chessbot.py`)
+### 1. Run Full Autonomous Game Mode (Clock Console + Camera + SCARA)
 ```powershell
 conda activate chess_bot
-python src/run_chessbot.py --port COM3 --source http://<ESP32_CAM_IP>/
+
+# Zero-config LAN auto-discovery for both ESP32-S3-CAM and ESP32-S3 Clock Console:
+python -m src.run_chessbot --port COM3 --console auto
+
+# Or connect the Clock Console directly over USB Serial (zero Wi-Fi latency):
+python -m src.run_chessbot --port COM3 --console COM8
+
+# Interactive CLI-only mode (without Clock Console):
+python -m src.run_chessbot --port COM3 --source auto
 ```
 
-Key interactive commands inside `ChessBot>`:
-- `show` — Live dual-panel monitor: 8×8 grid + Robot ArUco `ID4/5/6` (left) & `ConvNeXt-Tiny` + `DSNT` base centers (right)
+Key interactive commands inside `ChessBot>` (CLI mode):
+- `show` — Live dual-panel monitor: 8×8 grid + Robot ArUco `ID4/5` (left) & `ConvNeXt-Tiny` + `DSNT` base centers (right)
 - `scan` — Acquire 5 averaged frames & lock board/robot pose + all pieces
-- `move e2 e4` (or `move d1 cemetery`) — Full pick-and-place using the detected piece's exact profile (`Z_pick`, `Z_place`, `servo`, `Z_move`) + automatic post-move verification scan + dynamic calibration update
+- `move e2 e4` (or `move d1 cemetery`) — Full pick-and-place using the detected piece's exact profile (`Z_pick`, `Z_place`, `servo`, `Z_move`) + automatic post-move verification scan + dynamic calibration update (`cemetery` = `h4 + 5 cm`)
 - `reset dry` / `reset` (or `riordina`) — Preview or execute collision-free automatic chessboard reset to starting position
 - `autocal [tol] [max] [hand]` — Closed-loop 2D Affine self-calibration using a single piece
 - `dyncal on/off/status/reset` — Control online post-move dynamic calibration (default: `ON`)
@@ -156,6 +172,11 @@ Key interactive commands inside `ChessBot>`:
   ```powershell
   $cli = "$env:LOCALAPPDATA\Programs\Arduino IDE\resources\app\lib\backend\resources\arduino-cli.exe"
   & $cli compile --upload -p COM3 --fqbn esp32:esp32:esp32 "src\firmware\chessbot_controller"
+  ```
+- **ESP32-S3 4.0" IPS Clock Console (`COM8`, ES3C40P):** copy `src/firmware/clock_console/credentials.example.h` → `credentials.h` (git-ignored) and flash with:
+  ```powershell
+  $cli = "$env:LOCALAPPDATA\Programs\Arduino IDE\resources\app\lib\backend\resources\arduino-cli.exe"
+  & $cli compile --upload -p COM8 --fqbn "esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,PartitionScheme=huge_app,CDCOnBoot=cdc" --libraries "$HOME\Documents\Arduino\libraries" "src\firmware\clock_console"
   ```
 - **ESP32-S3 OV5640 Camera (`COM11`):** copy `src/firmware/esp32_cam_stream/credentials.example.h` → `credentials.h` (git-ignored) and flash with `--fqbn esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,PartitionScheme=huge_app,CDCOnBoot=default`.
 
@@ -185,9 +206,10 @@ python -m src.vision.generate_showcase
 - [x] Dual v2 deep-learning pipeline: `ConvNeXt-Tiny` (`99.8%` val acc) + global Min-Cost Flow piece-cap decoder + `ResNet-34 CoordConv DSNT` (`0.57 mm` val err)
 - [x] Closed-loop visual `autocal`, online post-move `dyncal`, per-piece grasp profiles, and collision-free `reset` board tidying
 - [x] Custom 2-layer KiCad 10.0 Mainboard PCB v1.5 (0 ERC/DRC errors, J20 Wrist-Cam 5V, production Gerbers ready)
+- [x] Full Stockfish game loop orchestration (human move detection, robot replies, captures/castling/en-passant, pre-game color check & mid-game Continue from live vision)
+- [x] ESP32-S3 4.0" IPS Touch Clock Console (LovyanGFX UI, Fair Clock, Bambu-style XY/Z/L-R Jog Wheel, Live Calibration Trim, dual USB Serial + Wi-Fi HTTP & LAN auto-discovery)
 - [ ] Final PCB v1.5 assembly & wiring migration
-- [ ] Full Stockfish game loop orchestration (human move detection + robot replies + captures/castling/en-passant)
-- [ ] ESP32-S3 4.0" IPS Touch Clock Console (LVGL UI + Fair Clock logic)
+- [ ] Wrist-mounted XIAO ESP32-S3 Sense gripper camera & fine visual centering net
 
 ---
 

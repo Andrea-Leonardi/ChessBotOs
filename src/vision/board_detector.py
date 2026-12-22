@@ -108,57 +108,60 @@ def _quad_is_plausible(quad: np.ndarray, img_w: int, img_h: int) -> bool:
 
 
 def _checkerboard_score(gray: np.ndarray, quad_4: np.ndarray) -> tuple[float, float]:
-    """Warp quad to 160x160 and measure alternating 8x8 checkerboard contrast.
+    """Warp quad to 160x160 and measure alternating 8x8 checkerboard contrast using square corners.
 
-    Returns (signed_contrast, inner_uniformity_ratio).
-    Robust even when all 32 pieces occupy ranks 1, 2, 7, 8 because it uses
-    trimmed statistics across all 112 adjacent square pairs (dominated by unoccluded cells).
+    Sampling the 4 outer corners of every 20x20 square (avoiding the center where pieces stand)
+    preserves clear light/dark wood alternation even on ranks 1, 2, 7, 8 when all 32 pieces are
+    present. Weighting all 4 outer borders (rows 0, 7 and cols 0, 7) strongly rejects shifted
+    windows that accidentally include the wooden frame, ArUco markers, or robot arm.
     """
     q = _order_cyclic_cw(quad_4).astype(np.float32)
     dst = np.array([[0, 0], [160, 0], [160, 160], [0, 160]], dtype=np.float32)
     H = cv2.getPerspectiveTransform(q, dst)
     warped = cv2.warpPerspective(gray, H, (160, 160), flags=cv2.INTER_LINEAR)
 
-    # Compute robust brightness per square using border-biased ring (less affected by centered pieces!)
+    # Measure each square from its 4 corner 4x4 patches (48 px/sq) — unobstructed even under tall pieces!
     vals = np.zeros((8, 8), dtype=np.float64)
     for r in range(8):
-        y0, y1 = r * 20, (r + 1) * 20
+        y0 = r * 20
         for c in range(8):
-            x0, x1 = c * 20, (c + 1) * 20
-            patch = warped[y0 + 3 : y1 - 3, x0 + 3 : x1 - 3]
-            vals[r, c] = float(np.median(patch))
+            x0 = c * 20
+            c1 = warped[y0 + 1 : y0 + 5, x0 + 1 : x0 + 5].ravel()
+            c2 = warped[y0 + 1 : y0 + 5, x0 + 15 : x0 + 19].ravel()
+            c3 = warped[y0 + 15 : y0 + 19, x0 + 1 : x0 + 5].ravel()
+            c4 = warped[y0 + 15 : y0 + 19, x0 + 15 : x0 + 19].ravel()
+            vals[r, c] = float(np.median(np.concatenate([c1, c2, c3, c4])))
 
     # Signed differences of all 112 adjacent pairs multiplied by parity (-1)^(r+c)
-    diffs = []
+    h_diffs = np.zeros((8, 7), dtype=np.float64)
     for r in range(8):
         for c in range(7):
             sign = 1.0 if ((r + c) % 2 == 0) else -1.0
-            diffs.append(sign * (vals[r, c] - vals[r, c + 1]))
+            h_diffs[r, c] = sign * (vals[r, c] - vals[r, c + 1])
+
+    v_diffs = np.zeros((7, 8), dtype=np.float64)
     for r in range(7):
         for c in range(8):
             sign = 1.0 if ((r + c) % 2 == 0) else -1.0
-            diffs.append(sign * (vals[r, c] - vals[r + 1, c]))
+            v_diffs[r, c] = sign * (vals[r, c] - vals[r + 1, c])
 
-    diffs_arr = np.array(diffs, dtype=np.float64)
-    med_diff = float(np.median(diffs_arr))
-    # Fraction of pairs agreeing with the dominant checkerboard polarity (with >= 8 intensity step)
-    if med_diff >= 0:
-        agree = float(np.mean(diffs_arr > 8.0))
-    else:
-        agree = float(np.mean(diffs_arr < -8.0))
+    all_diffs = np.concatenate([h_diffs.ravel(), v_diffs.ravel()])
+    med_diff = float(np.median(all_diffs))
+    pol = 1.0 if med_diff >= 0.0 else -1.0
 
-    # Also verify middle 4 ranks/files don't include a flat uniform border row/col:
-    # Check outer ring rows/cols individually (at least 3 of 4 outer borders must show alternating contrast)
-    border_scores = []
-    for r in (0, 7):
-        s_row = [((1.0 if (r + c) % 2 == 0 else -1.0) * (vals[r, c] - vals[r, c + 1])) for c in range(7)]
-        border_scores.append(abs(float(np.median(s_row))))
-    for c in (0, 7):
-        s_col = [((1.0 if (r + c) % 2 == 0 else -1.0) * (vals[r, c] - vals[r + 1, c])) for r in range(7)]
-        border_scores.append(abs(float(np.median(s_col))))
-    border_ok = float(np.mean([1.0 if bs > 10.0 else 0.0 for bs in border_scores]))
+    agree_all = float(np.mean((pol * all_diffs) > 8.0))
 
-    return abs(med_diff), agree * (0.5 + 0.5 * border_ok)
+    # Check EVERY row (0..7) and EVERY col (0..7) individually so shifted quads with 1-2 fake rows fail hard
+    row_agree = np.mean((pol * h_diffs) > 8.0, axis=1)  # shape (8,)
+    col_agree = np.mean((pol * v_diffs) > 8.0, axis=0)  # shape (8,)
+
+    # Crucial: outer border rows (rank 8 = row 0, rank 1 = row 7) & cols (file a = col 0, file h = col 7)
+    min_border = float(min(row_agree[0], row_agree[7], col_agree[0], col_agree[7]))
+    mean_border = float(0.25 * (row_agree[0] + row_agree[7] + col_agree[0] + col_agree[7]))
+    min_inner_edge = float(min(row_agree[1], row_agree[6], col_agree[1], col_agree[6]))
+
+    quality = agree_all * (0.20 + 0.35 * mean_border + 0.30 * min_border + 0.15 * min_inner_edge)
+    return abs(med_diff), quality
 
 
 def _detect_via_saddle_sb(gray: np.ndarray) -> np.ndarray | None:
@@ -303,8 +306,38 @@ def _fit_family_lines_huber(
     return refined
 
 
-def _detect_via_edges_and_grid(gray: np.ndarray) -> tuple[np.ndarray | None, float]:
-    """Stage 2: Edge + Hough + 9x9 Lattice + Checkerboard Contrast + RANSAC Homography."""
+def _markers_valid_for_quad(
+    quad_w: np.ndarray,
+    p4_w: np.ndarray | None,
+    p5_w: np.ndarray | None,
+    avg_step: float,
+) -> bool:
+    """Ensure robot base markers ID 4 & ID 5 lie strictly OUTSIDE the 8x8 playing grid.
+
+    Physically, ID 4 and ID 5 sit on the robot base just outside rank 1 (a1..h1).
+    If a lattice candidate slides 1-2 squares down over the border/robot base, ID 4 & ID 5
+    fall inside the quad and this check rejects it immediately.
+    """
+    if p4_w is None or p5_w is None:
+        return True
+    q_cw = _order_cyclic_cw(quad_w).astype(np.float32).reshape(-1, 1, 2)
+    d4 = float(cv2.pointPolygonTest(q_cw, (float(p4_w[0]), float(p4_w[1])), True))
+    d5 = float(cv2.pointPolygonTest(q_cw, (float(p5_w[0]), float(p5_w[1])), True))
+    # pointPolygonTest > 0 means INSIDE the polygon -> forbidden!
+    if d4 > 0.0 or d5 > 0.0:
+        return False
+    # Also reject quads shifted far away from the robot markers (> 3.5 squares away)
+    if min(-d4, -d5) > 3.5 * max(avg_step, 10.0):
+        return False
+    return True
+
+
+def _detect_via_edges_and_grid(
+    gray: np.ndarray,
+    p4_px: np.ndarray | None = None,
+    p5_px: np.ndarray | None = None,
+) -> tuple[np.ndarray | None, float]:
+    """Stage 2: Edge + Hough + 9x9 Lattice + Checkerboard Contrast + Integer-Shift + RANSAC Homography."""
     h, w = gray.shape[:2]
     max_side = max(h, w)
     work_scale = 512.0 / max_side if max_side > 512 else 1.0
@@ -421,43 +454,60 @@ def _detect_via_edges_and_grid(gray: np.ndarray) -> tuple[np.ndarray | None, flo
     base1 = nx1 * cx_w + ny1 * cy_w
     base2 = nx2 * cx_w + ny2 * cy_w
 
+    p4_w = (np.asarray(p4_px, dtype=np.float64).reshape(2) * work_scale) if p4_px is not None else None
+    p5_w = (np.asarray(p5_px, dtype=np.float64).reshape(2) * work_scale) if p5_px is not None else None
+
     best_score = -1.0
     best_contrast = 0.0
     best_pair = None
     best_quad_w = None
+
+    def _build_quad_w(u0_val: float, st1_val: float, v0_val: float, st2_val: float) -> np.ndarray | None:
+        l1_0 = (nx1, ny1, -(base1 + u0_val))
+        l1_8 = (nx1, ny1, -(base1 + u0_val + 8.0 * st1_val))
+        l2_0 = (nx2, ny2, -(base2 + v0_val))
+        l2_8 = (nx2, ny2, -(base2 + v0_val + 8.0 * st2_val))
+        pts = [
+            _intersect_lines_abc(l1_0, l2_0),
+            _intersect_lines_abc(l1_0, l2_8),
+            _intersect_lines_abc(l1_8, l2_8),
+            _intersect_lines_abc(l1_8, l2_0),
+        ]
+        if any(p is None for p in pts):
+            return None
+        return np.array(pts, dtype=np.float32)
 
     for sc1, u0, st1 in cands1:
         for sc2, v0, st2 in cands2:
             ratio = st1 / max(st2, 1e-6)
             if ratio < 0.80 or ratio > 1.25:
                 continue
-            l1_0 = (nx1, ny1, -(base1 + u0))
-            l1_8 = (nx1, ny1, -(base1 + u0 + 8.0 * st1))
-            l2_0 = (nx2, ny2, -(base2 + v0))
-            l2_8 = (nx2, ny2, -(base2 + v0 + 8.0 * st2))
-            pts = [
-                _intersect_lines_abc(l1_0, l2_0),
-                _intersect_lines_abc(l1_0, l2_8),
-                _intersect_lines_abc(l1_8, l2_8),
-                _intersect_lines_abc(l1_8, l2_0),
-            ]
-            if any(p is None for p in pts):
-                continue
-            quad_w = np.array(pts, dtype=np.float32)
-            if not _quad_is_plausible(quad_w, ww, hw):
-                continue
+            avg_st = 0.5 * (st1 + st2)
+            # Test integer square shifts around each lattice candidate so piece occlusion
+            # on ranks 1-2 or 7-8 can NEVER lock the 8x8 window 1-2 rows off!
+            for du in (-2, -1, 0, 1, 2):
+                for dv in (-2, -1, 0, 1, 2):
+                    u0_s = u0 + du * st1
+                    v0_s = v0 + dv * st2
+                    quad_w = _build_quad_w(u0_s, st1, v0_s, st2)
+                    if quad_w is None or not _quad_is_plausible(quad_w, ww, hw):
+                        continue
+                    if not _markers_valid_for_quad(quad_w, p4_w, p5_w, avg_st):
+                        continue
 
-            contrast, agree = _checkerboard_score(gw, quad_w)
-            if contrast < 10.0 or agree < 0.35:
-                continue
+                    contrast, agree = _checkerboard_score(gw, quad_w)
+                    if contrast < 10.0 or agree < 0.35:
+                        continue
 
-            # Combine geometric line evidence + checkerboard alternating contrast
-            combined = math.sqrt(sc1 * sc2) * (contrast * agree)
-            if combined > best_score:
-                best_score = combined
-                best_contrast = contrast
-                best_pair = (u0, st1, v0, st2)
-                best_quad_w = quad_w
+                    # Score primarily by unbiased corner-ring checkerboard quality (square of agree
+                    # strongly favors 8/8 alternating rows & cols over any 7/8 or 6/8 shifted window),
+                    # with a gentle geometric tie-breaker from the lattice pitch evidence.
+                    combined = (contrast * (agree ** 2)) * (0.7 + 0.3 * math.sqrt(sc1 * sc2) / max(1.0, 8.0 * S))
+                    if combined > best_score:
+                        best_score = combined
+                        best_contrast = contrast
+                        best_pair = (u0_s, st1, v0_s, st2)
+                        best_quad_w = quad_w
 
     if best_pair is None or best_quad_w is None:
         return None, 0.0
@@ -530,7 +580,7 @@ def detect_chessboard_quad(
         return {"corners": ordered, "method": "SB-7x7", "contrast": contrast}
 
     # Stage 2: Edge + Hough + 9x9 Lattice + Checkerboard Contrast + RANSAC Homography (works with 32 pieces!)
-    quad, contrast = _detect_via_edges_and_grid(gray)
+    quad, contrast = _detect_via_edges_and_grid(gray, p4_px=p4_px, p5_px=p5_px)
     if quad is not None:
         ordered = order_quad_for_chessbot(quad, p4_px=p4_px, p5_px=p5_px)
         return {"corners": ordered, "method": "EDGE+RANSAC", "contrast": contrast}
