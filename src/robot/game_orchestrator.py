@@ -353,6 +353,15 @@ class ChessBotOrchestrator:
         self.pending_resume: dict | None = None
         self.elo: int = 1500
         self.pending_promo_base: tuple[int, int] | None = None
+        self._sync_trim_to_console()
+
+    def _sync_trim_to_console(self) -> None:
+        """Push persisted manual_trim_x_mm / manual_trim_y_mm from robot_calibration.json to Console."""
+        tx = float(self.cal.get("manual_trim_x_mm", 0.0))
+        ty = float(self.cal.get("manual_trim_y_mm", 0.0))
+        self.console.send_cmd(f"TRIM_SYNC:{tx:.1f}|{ty:.1f}")
+        if abs(tx) > 1e-6 or abs(ty) > 1e-6:
+            print(f"[CALIB TRIM] Ripristinato trim salvato: X={tx:+.1f} mm, Y={ty:+.1f} mm")
 
     def _ensure_engine(self) -> chess.engine.SimpleEngine | None:
         if self.engine is not None:
@@ -503,7 +512,7 @@ class ChessBotOrchestrator:
             if p is not None:
                 n_pcs = len(p.get("pieces") or {})
                 ang = math.degrees(p["theta_b_rad"])
-                self.console.send_cmd(f"CALIB:OK! {n_pcs} pezzi | ang={ang:+.1f}d | Cem:h4+5cm")
+                self.console.send_cmd(f"CALIB:OK! {n_pcs} pezzi | ang={ang:+.1f}d | Cem:h4+8cm")
             else:
                 self.console.send_cmd("CALIB:ERR Griglia 8x8 o ID4/5 non visti!")
         elif action == "autocal":
@@ -574,36 +583,35 @@ class ChessBotOrchestrator:
                 dir_lbl = "ORARIO" if deg > 0 else "ANTIOR."
                 self.console.send_cmd(f"JOG:Mot {side} {deg:+d}d ({dir_lbl}) OK")
 
-    # ---------------- 1c. LIVE IN-GAME CALIBRATION TRIM (XY OFFSET) ----------------
+    # ---------------- 1c. LIVE PERSISTENT CALIBRATION TRIM (XY OFFSET) ----------------
     def _handle_cal_trim(self, ev: dict) -> None:
         dx = max(-10.0, min(10.0, float(ev.get("dx", 0.0))))
         dy = max(-10.0, min(10.0, float(ev.get("dy", 0.0))))
         if abs(dx) < 1e-6 and abs(dy) < 1e-6:
             return
+
+        new_tx = round(float(self.cal.get("manual_trim_x_mm", 0.0)) + dx, 2)
+        new_ty = round(float(self.cal.get("manual_trim_y_mm", 0.0)) + dy, 2)
+        self.cal["manual_trim_x_mm"] = new_tx
+        self.cal["manual_trim_y_mm"] = new_ty
         if self.dyncal is not None:
-            self.dyncal._apply_translation_nudge(self.cal, (dx, dy))
             # Clear pre-trim dynamic samples so future affine fits don't fight the manual trim
             self.dyncal.samples.clear()
-        else:
-            if self.cal.get("homography_m2r") is not None:
-                H = [list(row) for row in self.cal["homography_m2r"]]
-                H[0][2] = float(H[0][2]) + dx
-                H[1][2] = float(H[1][2]) + dy
-                self.cal["homography_m2r"] = H
-            else:
-                self.cal["marker_mid_robot_x"] = round(float(self.cal.get("marker_mid_robot_x", 0.0)) + dx, 3)
-                self.cal["marker_mid_robot_y"] = round(float(self.cal.get("marker_mid_robot_y", 0.0)) + dy, 3)
 
         if self.C is not None and hasattr(self.C, "save_calibration"):
             self.C.save_calibration(self.cal)
 
-        print(f"[CALIB TRIM] Applied live offset dX={dx:+.1f} mm, dY={dy:+.1f} mm -> saved to calibration.json!")
+        print(
+            f"[CALIB TRIM] Applied dX={dx:+.1f}, dY={dy:+.1f} mm -> "
+            f"Persistent trim X={new_tx:+.1f} mm, Y={new_ty:+.1f} mm (saved to robot_calibration.json!)"
+        )
+        self.console.send_cmd(f"TRIM_SYNC:{new_tx:.1f}|{new_ty:.1f}")
         if abs(dy) >= abs(dx):
             dir_txt = "AVANTI" if dy > 0 else "INDIETRO"
-            self.console.send_cmd(f"TRIM:OK! Y {dy:+.1f}mm ({dir_txt}) salvato")
+            self.console.send_cmd(f"TRIM:Salvato! Y {dy:+.1f}mm ({dir_txt})")
         else:
             dir_txt = "DESTRA" if dx > 0 else "SINISTRA"
-            self.console.send_cmd(f"TRIM:OK! X {dx:+.1f}mm ({dir_txt}) salvato")
+            self.console.send_cmd(f"TRIM:Salvato! X {dx:+.1f}mm ({dir_txt})")
 
     # ---------------- 2. AUTO-SETUP LEVEL 2 ----------------
     def _run_board_arrange(
@@ -642,15 +650,41 @@ class ChessBotOrchestrator:
 
         total = len(moves)
         for idx, mv in enumerate(moves, 1):
-            # Check if user tapped INTERROMPI on the touchscreen
+            # Handle touchscreen events between moves: abort, live CAL trim, or pause while trimming
+            paused = False
             for pending_ev in self.console.drain_events():
-                if pending_ev.get("evt") == "auto_setup_abort":
+                ev_type = pending_ev.get("evt")
+                if ev_type == "auto_setup_abort":
                     print("[AUTO-SETUP] Aborted by Console touchscreen!")
                     self.awaiting_board_setup = False
                     if on_complete_start_game:
                         self.board = None
                     self.robot.send("home", timeout_s=20.0)
                     return False
+                elif ev_type == "cal_trim":
+                    self._handle_cal_trim(pending_ev)
+                elif ev_type == "auto_setup_pause":
+                    paused = True
+
+            if paused:
+                print("[AUTO-SETUP] In pausa per Trim Calibrazione Live...")
+                while paused:
+                    ev_p = self.console.get_event(timeout=0.15)
+                    if ev_p is None:
+                        continue
+                    ev_type = ev_p.get("evt")
+                    if ev_type == "cal_trim":
+                        self._handle_cal_trim(ev_p)
+                    elif ev_type == "auto_setup_resume":
+                        print("[AUTO-SETUP] Riprendo il riordino con il nuovo trim!")
+                        paused = False
+                    elif ev_type == "auto_setup_abort":
+                        print("[AUTO-SETUP] Aborted while paused!")
+                        self.awaiting_board_setup = False
+                        if on_complete_start_game:
+                            self.board = None
+                        self.robot.send("home", timeout_s=20.0)
+                        return False
 
             short = SHORT_LABELS.get(mv["piece"], mv["piece"])
             pct = 15 + int(80 * (idx - 1) / max(1, total))

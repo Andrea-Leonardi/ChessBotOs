@@ -88,18 +88,21 @@ def discover_chessbot_devices(
     found: dict[str, str] = {}
     cache = _load_cache()
 
-    # 1. Fast path: verify cached IPs first (~50 ms)
+    # 1. Fast path: verify cached IPs first (2 quick tries so a busy ESP32 redraw doesn't miss!)
     for role, needed in (("camera", want_camera), ("console", want_console)):
         if not needed:
             continue
         cached_ip = cache.get(role, "").strip()
-        if cached_ip and _classify_esp32_host(cached_ip, timeout=0.6) == role:
-            found[role] = f"http://{cached_ip}/"
+        if cached_ip:
+            for attempt_timeout in (1.2, 1.8):
+                if _classify_esp32_host(cached_ip, timeout=attempt_timeout) == role:
+                    found[role] = f"http://{cached_ip}/"
+                    break
 
     if (not want_camera or "camera" in found) and (not want_console or "console" in found):
         return found
 
-    # 2. Parallel /24 subnet scan (~0.9 s across 254 IPs)
+    # 2. Parallel /24 subnet scan (~1.5 s across 254 IPs)
     prefix = _get_local_subnet_prefix()
     if not prefix:
         print("[DISCOVER WARN] Could not determine local LAN subnet.")
@@ -110,11 +113,11 @@ def discover_chessbot_devices(
     def _probe(host_idx: int) -> tuple[str, str] | None:
         ip = f"{prefix}{host_idx}"
         try:
-            sock = socket.create_connection((ip, 80), timeout=0.30)
+            sock = socket.create_connection((ip, 80), timeout=0.55)
             sock.close()
         except Exception:
             return None
-        role = _classify_esp32_host(ip, timeout=0.7)
+        role = _classify_esp32_host(ip, timeout=1.2)
         if role is not None:
             return role, ip
         return None

@@ -31,6 +31,7 @@
 #include <Arduino.h>
 #include <math.h>
 #include <WiFi.h>
+#include <WiFiUdp.h>
 #include <esp_wifi.h>
 #include <WebServer.h>
 #include <LovyanGFX.hpp>
@@ -450,6 +451,7 @@ static char      boardCheckDetail[96] = "Lato robot (1-2) non corrisponde al col
 static bool      boardCheckManual     = false;
 static float     trimSessionX         = 0.0f;
 static float     trimSessionY         = 0.0f;
+static ScreenId  trimReturnScreen     = SCR_GAME;
 static char      trimStatus[56]       = "Tocca - / + per correggere subito";
 
 // Concentric Bambu-Lab-style Jog Wheel geometry (left half of SCR_MOTOR_JOG)
@@ -636,11 +638,10 @@ void startWifiAttempt(uint8_t idx) {
 
 void setupHttpEndpoints() {
   httpServer.on("/status", HTTP_GET, []() {
-    char resp[192];
+    char resp[224];
     snprintf(resp, sizeof(resp),
-             "{\"online\":true,\"host_online\":%s,\"screen\":%u,\"phase\":%u,\"ip\":\"%s\"}",
-             hostOnline ? "true" : "false", (unsigned)curScreen, (unsigned)gamePhase, wifiIpStr);
-    httpServer.sendHeader("Connection", "close");
+             "{\"online\":true,\"host_online\":%s,\"screen\":%u,\"phase\":%u,\"ip\":\"%s\",\"rssi\":%d}",
+             hostOnline ? "true" : "false", (unsigned)curScreen, (unsigned)gamePhase, wifiIpStr, (int)WiFi.RSSI());
     httpServer.send(200, "application/json", resp);
   });
 
@@ -656,7 +657,6 @@ void setupHttpEndpoints() {
       first = false;
     }
     out += "]";
-    httpServer.sendHeader("Connection", "close");
     httpServer.send(200, "application/json", out);
   });
 
@@ -664,7 +664,6 @@ void setupHttpEndpoints() {
     markHostSeen();
     String c = httpServer.hasArg("c") ? httpServer.arg("c") : httpServer.arg("plain");
     c.trim();
-    httpServer.sendHeader("Connection", "close");
     if (c.isEmpty()) {
       httpServer.send(400, "text/plain", "missing cmd");
       return;
@@ -681,22 +680,28 @@ void setupHttpEndpoints() {
   Serial.printf("[HTTP] Console API ready at http://%s/ (endpoints: /status, /events, /cmd)\n", wifiIpStr);
 }
 
+static WiFiUDP   wifiKeepaliveUdp;
+static uint32_t  lastKeepaliveMs = 0;
+
 void pollWifiAndHttp() {
   const bool conn = (WiFi.status() == WL_CONNECTED);
   if (conn && !wifiWasConn) {
     wifiWasConn = true;
-    // Apply power-save disable & stable TX power AFTER WL_CONNECTED (ESP32-S3 core 4.0 resets PS on begin)
+    // Apply HT20 + power-save disable + full 19.5 dBm TX power AFTER WL_CONNECTED (essential for ES3C40P antenna at -88 dBm RSSI!)
     WiFi.setSleep(false);
     esp_wifi_set_ps(WIFI_PS_NONE);
-    WiFi.setTxPower(WIFI_POWER_15dBm);
+    esp_wifi_set_bandwidth(WIFI_IF_STA, WIFI_BW_HT20);
+    WiFi.setTxPower(WIFI_POWER_19_5dBm);
     String ip = WiFi.localIP().toString();
     snprintf(wifiIpStr, sizeof(wifiIpStr), "%s", ip.c_str());
-    Serial.printf("[WIFI] Connected (PS=NONE, 15dBm)! Console IP: http://%s/\n", wifiIpStr);
+    Serial.printf("[WIFI] Connected (HT20, PS=NONE, 19.5dBm, RSSI=%d dBm)! Console IP: http://%s/\n",
+                  (int)WiFi.RSSI(), wifiIpStr);
     if (!httpStarted) {
       setupHttpEndpoints();
     } else {
       httpServer.begin();
     }
+    lastKeepaliveMs = millis();
     if (curScreen == SCR_SETTINGS) renderSettings();
   } else if (!conn) {
     if (wifiWasConn) {
@@ -710,6 +715,17 @@ void pollWifiAndHttp() {
 
   if (httpStarted && conn) {
     httpServer.handleClient();
+    // Lightweight ARP/router keepalive every 15 s when idle so TIM routers never drop the station
+    const uint32_t nowMs = millis();
+    if (!hostOnline && (nowMs - lastKeepaliveMs >= 15000)) {
+      lastKeepaliveMs = nowMs;
+      IPAddress gw = WiFi.gatewayIP();
+      if (gw[0] != 0) {
+        wifiKeepaliveUdp.beginPacket(gw, 9); // UDP discard port -> refreshes router ARP/assoc cleanly
+        wifiKeepaliveUdp.write((uint8_t)'K');
+        wifiKeepaliveUdp.endPacket();
+      }
+    }
   }
 
   // Drop PC ONLINE indicator cleanly if host stops polling for 12 seconds
@@ -1174,7 +1190,8 @@ void renderAutoSetup() {
     lcd.drawString("2. La rete ConvNeXt+DSNT li riconosce", 138, 154);
     lcd.drawString("   e li dispone per una nuova partita.", 138, 174);
 
-    drawCardBtn(40, 222, 400, 72, "CONFERMA E RIORDINA", "Scansione 32 pezzi + riordino", COL_EMERALD_DK, COL_EMERALD, COL_TEXT, 1, true);
+    drawCardBtn(24,  222, 324, 72, "CONFERMA E RIORDINA", "Scansione 32 pezzi + riordino", COL_EMERALD_DK, COL_EMERALD, COL_TEXT, 1, true);
+    drawCardBtn(360, 222,  96, 72, "CAL", "Trim XY", COL_CARD_ALT, COL_GOLD, COL_GOLD, 5);
   } else if (setupStage == 1) {
     lcd.setTextDatum(MC_DATUM);
     lcd.setFont(&fonts::FreeSansBold12pt7b);
@@ -1189,7 +1206,8 @@ void renderAutoSetup() {
     int fw = (setupPct * 392) / 100;
     if (fw > 6) lcd.fillRoundRect(44, 180, fw, 20, 10, COL_EMERALD);
 
-    drawCardBtn(130, 234, 220, 56, "INTERROMPI", nullptr, COL_RED_DK, COL_RED, COL_TEXT, 2);
+    drawCardBtn(40,  234, 240, 56, "INTERROMPI", nullptr, COL_RED_DK,   COL_RED,  COL_TEXT, 2);
+    drawCardBtn(296, 234, 144, 56, "CAL",        "Trim XY", COL_CARD_ALT, COL_GOLD, COL_GOLD, 5);
   } else {
     lcd.setTextDatum(MC_DATUM);
     lcd.setFont(&fonts::FreeSansBold12pt7b);
@@ -1464,7 +1482,7 @@ void drawTrimStatusArea() {
   lcd.fillRoundRect(16, 48, 448, 46, 10, COL_CARD);
   lcd.drawRoundRect(16, 48, 448, 46, 10, COL_GOLD);
   char totBuf[64];
-  snprintf(totBuf, sizeof(totBuf), "Trim live  ->   Y: %+.1f mm   |   X: %+.1f mm", trimSessionY, trimSessionX);
+  snprintf(totBuf, sizeof(totBuf), "Trim salvato ->  Y: %+.1f mm  |  X: %+.1f mm", trimSessionY, trimSessionX);
   lcd.setTextDatum(MC_DATUM);
   lcd.setFont(&fonts::FreeSansBold9pt7b);
   lcd.setTextColor(COL_GOLD);
@@ -1484,7 +1502,7 @@ void drawTrimStatusArea() {
 void renderLiveTrimScreen() {
   clearHits();
   lcd.fillScreen(COL_BG);
-  drawTopBar("Trim Calibrazione Live", "In Partita", true, 99);
+  drawTopBar("Trim Calibrazione Live", (trimReturnScreen == SCR_AUTO_SETUP) ? "In Riordino" : "In Partita", true, 99);
 
   drawTrimStatusArea();
 
@@ -1642,9 +1660,16 @@ void handleTouchAction(uint8_t id, int tx, int ty) {
       emitEvent("{\"evt\":\"pregame_fix\",\"mode\":\"abort\"}");
       goScreen(SCR_HOME);
     } else if (curScreen == SCR_LIVE_TRIM) {
-      gamePhase = phaseBeforePause;
-      goScreen(SCR_GAME);
-      lastTickMs = millis();
+      if (trimReturnScreen == SCR_AUTO_SETUP) {
+        if (setupStage == 1) {
+          emitEvent("{\"evt\":\"auto_setup_resume\"}");
+        }
+        goScreen(SCR_AUTO_SETUP);
+      } else {
+        gamePhase = phaseBeforePause;
+        goScreen(SCR_GAME);
+        lastTickMs = millis();
+      }
     }
     return;
   }
@@ -1728,6 +1753,7 @@ void handleTouchAction(uint8_t id, int tx, int ty) {
         sfxTap();
         phaseBeforePause = gamePhase;
         gamePhase = PH_PAUSED;
+        trimReturnScreen = SCR_GAME;
         goScreen(SCR_LIVE_TRIM);
       }
       break;
@@ -1786,6 +1812,13 @@ void handleTouchAction(uint8_t id, int tx, int ty) {
         goScreen(SCR_COLOR);
       } else if (id == 4) {
         goScreen(SCR_HOME);
+      } else if (id == 5) {
+        trimReturnScreen = SCR_AUTO_SETUP;
+        if (setupStage == 1) {
+          emitEvent("{\"evt\":\"auto_setup_pause\"}");
+          snprintf(trimStatus, sizeof(trimStatus), "Riordino in pausa — regola e premi RIPRENDI");
+        }
+        goScreen(SCR_LIVE_TRIM);
       }
       break;
 
@@ -2007,7 +2040,19 @@ void processHostLine(String line) {
 
   if (line == "HOST:ONLINE" || line == "PING") {
     markHostSeen();
-    Serial.println("{\"evt\":\"pong\",\"ip\":\"" + String(wifiIpStr) + "\"}");
+    Serial.println("{\"evt\":\"pong\",\"ip\":\"" + String(wifiIpStr) + "\",\"rssi\":" + String(WiFi.RSSI()) + "}");
+  } else if (line == "WIFI:INFO") {
+    Serial.printf("[WIFI] status=%d ip=%s rssi=%d ch=%d txpwr=%d\n",
+                  (int)WiFi.status(), wifiIpStr, (int)WiFi.RSSI(), (int)WiFi.channel(), (int)WiFi.getTxPower());
+  } else if (line.startsWith("TX:")) {
+    int lvl = line.substring(3).toInt();
+    wifi_power_t pwr = WIFI_POWER_11dBm;
+    if (lvl <= 8) pwr = WIFI_POWER_8_5dBm;
+    else if (lvl <= 11) pwr = WIFI_POWER_11dBm;
+    else if (lvl <= 15) pwr = WIFI_POWER_15dBm;
+    else pwr = WIFI_POWER_19_5dBm;
+    WiFi.setTxPower(pwr);
+    Serial.printf("[WIFI] TX power set to enum=%d (req=%d dBm) | RSSI=%d\n", (int)WiFi.getTxPower(), lvl, (int)WiFi.RSSI());
   } else if (line.startsWith("CALIB:")) {
     markHostSeen();
     snprintf(calibStatus, sizeof(calibStatus), "%s", line.substring(6).c_str());
@@ -2017,6 +2062,15 @@ void processHostLine(String line) {
     markHostSeen();
     snprintf(jogStatus, sizeof(jogStatus), "%s", line.substring(4).c_str());
     if (curScreen == SCR_MOTOR_JOG) drawJogStatusBar();
+  } else if (line.startsWith("TRIM_SYNC:")) {
+    markHostSeen();
+    String rest = line.substring(10);
+    int sep = rest.indexOf('|');
+    if (sep > 0) {
+      trimSessionX = rest.substring(0, sep).toFloat();
+      trimSessionY = rest.substring(sep + 1).toFloat();
+      if (curScreen == SCR_LIVE_TRIM) drawTrimStatusArea();
+    }
   } else if (line.startsWith("TRIM:")) {
     markHostSeen();
     snprintf(trimStatus, sizeof(trimStatus), "%s", line.substring(5).c_str());

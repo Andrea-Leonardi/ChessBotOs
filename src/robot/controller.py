@@ -66,6 +66,9 @@ DEFAULT_CALIB = {
     # 3x3 matrix mapping Robot Marker Frame (ID4-ID5) -> SCARA Robot Frame (mm)
     # Fitted as a 6-DoF 2D Affine (H[2]=[0,0,1]) by autocal or 4-pt homography by 'set'
     "homography_m2r": None,
+    # Persistent manual XY trim (mm in Robot Frame) set via Console 'CAL' screen (survives reboots & dyncal!)
+    "manual_trim_x_mm": 0.0,
+    "manual_trim_y_mm": 0.0,
     # Measured Z heights (mm) relative to chessboard top surface (Z = 0)
     "robot_markers_z_mm": 2.0,
     "cemetery_marker_z_mm": -37.0,
@@ -76,11 +79,11 @@ DEFAULT_CALIB = {
 Z_MIN_MM = 0.0
 Z_MAX_MM = 115.0  # Upper physical ceiling (prevents top-rail collision)
 
-# Automatic Cemetery position in Board Frame: 50 mm (5 cm) to the right (+X) of square h4 center
-# h4 center = ((7 - 3.5) * 31.75, (3 - 3.5) * 31.75) = (+111.125, -15.875) mm -> (+161.125, -15.875) mm
-CEMETERY_BOARD_XY = np.array([(7.0 - 3.5) * SQUARE_MM + 50.0, (3.0 - 3.5) * SQUARE_MM], dtype=np.float64)
-# Firmware fallback cemetery XY (mm in Robot Frame, only if h4+50mm ever exceeds IK reach)
-DEFAULT_CEMETERY_ROBOT_XY = np.array([176.0, 152.3], dtype=np.float64)
+# Automatic Cemetery position in Board Frame: 80 mm (8 cm) to the right (+X) of square h4 center
+# h4 center = ((7 - 3.5) * 31.75, (3 - 3.5) * 31.75) = (+111.125, -15.875) mm -> (+191.125, -15.875) mm
+CEMETERY_BOARD_XY = np.array([(7.0 - 3.5) * SQUARE_MM + 80.0, (3.0 - 3.5) * SQUARE_MM], dtype=np.float64)
+# Firmware fallback cemetery XY (mm in Robot Frame, only if h4+80mm ever exceeds IK reach)
+DEFAULT_CEMETERY_ROBOT_XY = np.array([206.0, 152.3], dtype=np.float64)
 
 # Common gripper servo open angle and mechanical settle time
 SERVO_OPEN_DEG = 0.0
@@ -396,17 +399,19 @@ def board_to_marker_mm(pt_b: np.ndarray, pose: dict) -> np.ndarray:
 def board_to_robot_mm(pt_b: np.ndarray, pose: dict, cal: dict) -> np.ndarray:
     """Transform a point (Xb, Yb) in Board Frame into chessbot_controller.ino Robot Frame (Xr, Yr)."""
     pt_m = board_to_marker_mm(pt_b, pose)
+    trim_x = float(cal.get("manual_trim_x_mm", 0.0))
+    trim_y = float(cal.get("manual_trim_y_mm", 0.0))
     H_list = cal.get("homography_m2r")
     if H_list is not None:
         H_mat = np.array(H_list, dtype=np.float64)
         p = np.array([pt_m[0], pt_m[1], 1.0], dtype=np.float64)
         q = H_mat @ p
-        return np.array([q[0] / q[2], q[1] / q[2]], dtype=np.float64)
+        return np.array([q[0] / q[2] + trim_x, q[1] / q[2] + trim_y], dtype=np.float64)
 
     off = -math.radians(cal["theta_offset_deg"])
     c, s = math.cos(off), math.sin(off)
-    xr = cal["marker_mid_robot_x"] + pt_m[0] * c - pt_m[1] * s
-    yr = cal["marker_mid_robot_y"] + pt_m[0] * s + pt_m[1] * c
+    xr = cal["marker_mid_robot_x"] + pt_m[0] * c - pt_m[1] * s + trim_x
+    yr = cal["marker_mid_robot_y"] + pt_m[0] * s + pt_m[1] * c + trim_y
     return np.array([xr, yr], dtype=np.float64)
 
 
@@ -1831,9 +1836,11 @@ class DynamicCalibrator:
 
         self.history_err_mm.append(err_mm)
 
-        # Keep spatially diverse sliding window (replace older observation on the exact same square)
+        # Keep spatially diverse sliding window (store untrimmed robot target so Affine fit preserves manual_trim!)
+        trim_vec = np.array([float(cal.get("manual_trim_x_mm", 0.0)), float(cal.get("manual_trim_y_mm", 0.0))], dtype=np.float64)
+        place_r_base = np.asarray(place_r, dtype=np.float64) - trim_vec
         self.samples = [s for s in self.samples if s[0] != dst_sq]
-        self.samples.append((dst_sq, pt_m_real.copy(), np.asarray(place_r, dtype=np.float64).copy()))
+        self.samples.append((dst_sq, pt_m_real.copy(), place_r_base.copy()))
         if len(self.samples) > self.max_window:
             self.samples = self.samples[-self.max_window:]
 
@@ -2297,7 +2304,7 @@ def print_pose_summary(pose: dict, cal: dict) -> None:
     print(f"  ID4->ID5 dist    : {pose['dist_45_mm']:.2f} mm | angle: {ang_deg:+.2f} deg")
     print(f"  ID4-ID5 midpoint : ({pose['mid_b'][0]:+.2f}, {pose['mid_b'][1]:+.2f}) mm (Board Frame)")
     cem_r = board_to_robot_mm(CEMETERY_BOARD_XY, pose, cal)
-    print(f"  Cemetery (h4+5cm): Board=({CEMETERY_BOARD_XY[0]:+.1f}, {CEMETERY_BOARD_XY[1]:+.1f}) -> Robot=({cem_r[0]:+.1f}, {cem_r[1]:+.1f}) mm")
+    print(f"  Cemetery (h4+8cm): Board=({CEMETERY_BOARD_XY[0]:+.1f}, {CEMETERY_BOARD_XY[1]:+.1f}) -> Robot=({cem_r[0]:+.1f}, {cem_r[1]:+.1f}) mm")
     if cal.get("homography_m2r") is not None:
         print("  Calibration mode : 4-POINT HOMOGRAPHY (Marker Frame -> SCARA Frame, active!)")
     else:
@@ -2489,7 +2496,7 @@ def main() -> None:
                     print("[WARN] Board pose not locked. Run 'scan'.")
                     continue
                 target_r = board_to_robot_mm(CEMETERY_BOARD_XY, pose, cal)
-                print(f"-> Cemetery (h4 + 50 mm) => Robot XY: ({target_r[0]:.2f}, {target_r[1]:.2f}) mm")
+                print(f"-> Cemetery (h4 + 80 mm) => Robot XY: ({target_r[0]:.2f}, {target_r[1]:.2f}) mm")
                 robot.move_xy(float(target_r[0]), float(target_r[1]))
                 continue
 
@@ -2638,7 +2645,7 @@ def main() -> None:
                     print(
                         f"  [VISION LIVE] Scacchiera: {b_txt} | "
                         f"Robot ArUco (4,5): {'OK' if not rob_missing else f'MANCANTI {rob_missing}'} | "
-                        f"Cemetery: auto (h4 + 5cm)"
+                        f"Cemetery: auto (h4 + 8cm)"
                     )
 
                     # Run live 13-class piece recognition + base center estimation directly on this fresh frame!
